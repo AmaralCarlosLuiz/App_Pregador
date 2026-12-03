@@ -52,20 +52,31 @@ body.theme-light {
   -webkit-tap-highlight-color: transparent;
 }
 
-html, body {
+html {
   margin: 0;
   padding: 0;
   width: 100%;
   height: 100%;
+  font-size: clamp(14.75px, 0.14vw + 13.7px, 17.5px);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  --ui-scale: 1;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100dvh;
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
-  font-size: 18px;
+  font-size: 1rem;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   touch-action: manipulation;
   overscroll-behavior-y: contain;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 /* REGRA DE OURO iOS: >= 16px em inputs evita o zoom indesejado do Safari */
@@ -150,11 +161,15 @@ button {
 
 .main-content {
   flex: 1;
+  min-width: 0;
   width: 100%;
   max-width: 100%;
   margin: 0;
   padding: 16px 16px calc(92px + var(--safe-bottom));
   box-sizing: border-box;
+  container-type: inline-size;
+  container-name: main;
+  overflow-x: clip;
 }
 
 .bottom-nav {
@@ -365,14 +380,14 @@ button {
   }
 
   .main-content {
-    padding: 22px 28px 48px;
+    padding: 58px 28px 48px;
     max-width: 100%;
   }
 }
 
 @media (min-width: 1400px) {
   .main-content {
-    padding: 24px 36px 60px;
+    padding: 58px 36px 60px;
     max-width: 100%;
   }
 }
@@ -1067,8 +1082,11 @@ body.theme-light .tag-blue {
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    margin: -26px -32px 20px;
-    padding: 12px 32px;
+    top: 8px;
+    margin: 0 0 20px;
+    padding: 12px 18px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
   }
 
   .editor-topbar-left {
@@ -3404,6 +3422,401 @@ body.theme-light .tag-blue {
   border-radius: 12px;
   font-weight: 800;
 }
+
+/* ==========================================================================
+   PADRÃO MULTI-TELA & MODO PROJEÇÃO / AUDITÓRIO (ALT + P)
+   ========================================================================== */
+
+/* 1. CSS Container Queries Reais (@container main) — Reagem ao espaço útil real */
+.kpi-grid {
+  grid-template-columns: repeat(2, 1fr);
+}
+@container main (min-width: 700px) {
+  .kpi-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.quick-actions {
+  grid-template-columns: repeat(2, 1fr);
+}
+@container main (min-width: 560px) {
+  .quick-actions {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+@container main (min-width: 820px) {
+  .quick-actions {
+    grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  }
+}
+
+.library-split {
+  grid-template-columns: 1fr;
+}
+@container main (min-width: 820px) {
+  .library-split {
+    grid-template-columns: 360px 1fr;
+    gap: 20px;
+  }
+}
+
+#tpl-list.sermon-list,
+#dash-recent-list.sermon-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+@container main (min-width: 820px) {
+  #tpl-list.sermon-list,
+  #dash-recent-list.sermon-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+    gap: 14px;
+    align-items: start;
+  }
+}
+
+@container main (min-width: 540px) {
+  .form-grid-2 {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@container main (max-width: 659px) {
+  .theo-starters-grid,
+  .theo-cards-grid,
+  .theo-mem-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@container main (min-width: 660px) {
+  .theo-starters-grid,
+  .theo-cards-grid,
+  .theo-mem-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* Proteção de tabelas densas contra quebra horizontal */
+.users-table-container,
+.theo-table-wrap {
+  -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable;
+}
+
+/* Ultrawide / 4K: Container elegante limitado a 1600px */
+@media (min-width: 1700px) {
+  .main-content {
+    max-width: 1600px;
+    margin: 0 auto;
+  }
+}
+
+/* 2. Sidebar em Modo Gaveta (Drawer) para 860px–1179px e Modo Projeção */
+.sidebar-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 44;
+  background: rgba(2, 6, 23, 0.65);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  animation: dpFadeIn 0.18s ease;
+}
+
+@media (min-width: 860px) {
+  .sidebar.is-drawer {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    height: 100dvh;
+    width: 276px;
+    z-index: 48;
+    margin-left: 0 !important;
+    transform: translateX(-105%);
+    opacity: 1 !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+    box-shadow: 16px 0 44px rgba(0, 0, 0, 0.52);
+    transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .sidebar.is-drawer.drawer-open {
+    transform: translateX(0);
+  }
+}
+
+/* 3. Botão Flutuante Executivo Desktop (Tela / Projeção) */
+.desktop-display-fab {
+  display: none;
+}
+
+@media (min-width: 860px) {
+  .desktop-display-fab {
+    position: fixed;
+    top: 14px;
+    right: 18px;
+    z-index: 36;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 13px;
+    border-radius: 999px;
+    background: var(--glass);
+    border: 1.5px solid var(--border-strong);
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 800;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    transition: all 0.16s ease;
+  }
+
+  .desktop-display-fab:hover {
+    border-color: var(--gold);
+    color: var(--gold);
+    transform: translateY(-1px);
+  }
+
+  .desktop-display-fab.is-projector {
+    background: linear-gradient(135deg, #dc2626, #b91c1c);
+    border-color: #fca5a5;
+    color: #ffffff;
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.25), 0 8px 22px rgba(220, 38, 38, 0.4);
+  }
+
+  .desktop-display-fab.is-projector:hover {
+    color: #ffffff;
+    border-color: #ffffff;
+  }
+}
+
+#topbar-display-btn.is-projector {
+  background: rgba(220, 38, 38, 0.18);
+  border-color: #ef4444;
+  color: #f87171;
+}
+
+/* 4. Popover de Exibição Multi-Tela & Projeção */
+@keyframes dpFadeIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.display-popover {
+  position: fixed;
+  top: 58px;
+  right: 16px;
+  z-index: 60;
+  width: min(330px, calc(100vw - 24px));
+  background: var(--bg-elevated);
+  border: 1.5px solid var(--border-strong);
+  border-radius: 16px;
+  padding: 14px 16px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.48);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  animation: dpFadeIn 0.16s ease;
+}
+
+.dp-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.dp-title {
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--text);
+}
+
+.dp-diag {
+  font-size: 11.5px;
+  color: var(--gold);
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+.dp-section-lbl {
+  font-size: 11.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--text-muted);
+  margin: 8px 0 6px;
+}
+
+.dp-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.dp-opt-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 4px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--border);
+  color: var(--text-muted);
+  font-size: 12px;
+  transition: all 0.15s ease;
+}
+
+.dp-opt-btn:hover {
+  border-color: var(--primary);
+  color: var(--text);
+}
+
+.dp-opt-btn.active {
+  background: rgba(59, 130, 246, 0.16);
+  border-color: var(--primary);
+  color: var(--text);
+}
+
+.dp-opt-btn.active.is-proj {
+  background: rgba(220, 38, 38, 0.18);
+  border-color: #ef4444;
+  color: #fca5a5;
+}
+
+.theme-light .dp-opt-btn.active.is-proj {
+  color: #b91c1c;
+}
+
+.dp-scale-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.dp-scale-btn {
+  padding: 6px 4px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+  transition: all 0.15s ease;
+}
+
+.dp-scale-btn:hover {
+  border-color: var(--gold);
+  color: var(--text);
+}
+
+.dp-scale-btn.active {
+  background: var(--gold-soft);
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.dp-footer {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.dp-hint {
+  margin-top: 8px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* 5. Escala Proporcional em Leitura e Cards (sem quebrar sticky ou 100dvh) */
+.theo-markdown-body {
+  font-size: calc(15px * var(--ui-scale, 1));
+}
+
+.theo-msg-user-bubble {
+  font-size: calc(14.5px * var(--ui-scale, 1));
+}
+
+.sermon-title {
+  font-size: calc(16px * var(--ui-scale, 1));
+}
+
+/* 6. MODO PROJEÇÃO / AUDITÓRIO — ALTO CONTRASTE RESPEITANDO AS 16 PALETAS */
+html[data-effective-mode="projector"] {
+  --border: rgba(248, 250, 252, 0.32);
+  --border-strong: rgba(248, 250, 252, 0.55);
+}
+
+html[data-effective-mode="projector"] body.theme-light {
+  --border: rgba(15, 23, 42, 0.28);
+  --border-strong: rgba(15, 23, 42, 0.5);
+  --text: #020617;
+  --text-muted: #1e293b;
+}
+
+html[data-effective-mode="projector"] .card,
+html[data-effective-mode="projector"] .kpi-card,
+html[data-effective-mode="projector"] .sermon-card,
+html[data-effective-mode="projector"] .theo-msg-assistant,
+html[data-effective-mode="projector"] .theo-header,
+html[data-effective-mode="projector"] .theo-kcard {
+  border-width: 1.5px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+/* Piso mínimo de legibilidade em auditórios (impede micro-fontes em telões) */
+html[data-effective-mode="projector"] .tag,
+html[data-effective-mode="projector"] .mini-badge,
+html[data-effective-mode="projector"] .kpi-sub,
+html[data-effective-mode="projector"] .section-subtitle,
+html[data-effective-mode="projector"] .theo-evo-sub,
+html[data-effective-mode="projector"] .users-table th,
+html[data-effective-mode="projector"] .theo-table {
+  font-size: max(13.5px, 0.84rem) !important;
+  line-height: 1.45 !important;
+}
+
+html[data-effective-mode="projector"] .main-content {
+  padding-top: 56px;
+}
+
+/* Espaço superior seguro para o botão flutuante Menu quando sidebar está em Drawer */
+html[data-drawer-sidebar="true"] .main-content {
+  padding-top: 56px;
+}
+
+/* 7. Otimização de Telas Baixas (H <= 720px: 800x600, 1366x768, DPI 125%/150%) */
+html[data-short-viewport="true"] .mobile-topbar {
+  padding-top: calc(6px + var(--safe-top));
+  padding-bottom: 6px;
+}
+
+html[data-short-viewport="true"] .hero-banner {
+  padding: 16px 18px;
+}
+
+html[data-short-viewport="true"] .theo-header {
+  padding: 10px 14px;
+}
+
+html[data-short-viewport="true"] .theo-welcome {
+  padding: 16px 14px;
+}
+
+html[data-short-viewport="true"] .bottom-nav-btn {
+  min-height: 44px;
+}
+
 
 
 

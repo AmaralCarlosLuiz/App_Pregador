@@ -596,6 +596,8 @@
     geminiModel: 'gemini-3.5-flash-lite',
     geminiDiscoveredModels: {},
     geminiLastModelSync: null,
+    displayMode: 'auto', // 'auto' | 'standard' | 'projector'
+    displayScale: 'auto', // 'auto' | 90 | 100 | 115 | 125 | 140
   };
 
   const HERMENEUTIC_PROFILES = [
@@ -1116,7 +1118,8 @@
             if (remoteProf.settings && typeof remoteProf.settings === 'object') {
               const { _deletedIds, _adminAuth, _aiMemory, ...cleanSettings } = remoteProf.settings;
               if (Object.keys(cleanSettings).length > 0) {
-                state.settings = { ...state.settings, ...cleanSettings };
+                const { displayMode: _dm, displayScale: _ds, sidebarCollapsed: _sc, ...syncableSettings } = cleanSettings;
+                state.settings = { ...state.settings, ...syncableSettings };
                 applyThemeAndPalette();
                 writeStore(KEYS.SETTINGS, state.settings);
               }
@@ -4055,6 +4058,7 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
     sNav.querySelectorAll('[data-nav]').forEach((b) => {
       b.onclick = () => {
         closeSidebarUserMenu();
+        closeSidebarDrawer();
         switchTab(b.dataset.nav);
       };
     });
@@ -8015,6 +8019,298 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
   }
 
   // =========================================================================
+  // MOTOR DE RESPONSIVIDADE MULTI-TELA & MODO PROJEÇÃO / AUDITÓRIO (ALT + P)
+  // Adaptado nativamente ao Pregador Pro (Zero dependências, 800x600 -> 4K)
+  // =========================================================================
+  let _displayResizeRaf = null;
+  let _drawerOpen = false;
+  let _displayPopoverOpen = false;
+
+  function getViewportDiagnostics() {
+    const w = window.innerWidth || 1280;
+    const h = window.innerHeight || 720;
+    const dpr = Math.round((window.devicePixelRatio || 1) * 100) / 100;
+
+    let tier = 'desktop';
+    let label = 'Desktop Full HD';
+    if (w < 640) {
+      tier = 'mobile';
+      label = 'Celular / Mobile';
+    } else if (w <= 859) {
+      tier = 'projector-svga';
+      label = w <= 820 && h <= 650 ? 'Projetor SVGA / Tablet Compacto' : 'Tablet Vertical';
+    } else if (w < 1180) {
+      tier = 'projector-xga';
+      label = w <= 1050 ? 'Projetor XGA / Monitor 4:3' : 'Notebook Compacto / DPI 125%';
+    } else if (w < 1440) {
+      tier = 'laptop';
+      label = 'Notebook Corporativo';
+    } else if (w >= 2200) {
+      tier = 'ultrawide';
+      label = 'Ultrawide / 4K / TV';
+    }
+
+    const mode = state.settings.displayMode || 'auto';
+    const isProjectorMode = mode === 'projector';
+    const isShortViewport = h <= 720;
+    const isDesktopBand = w >= 860;
+    // Em 860px–1179px ou Modo Projeção, a Sidebar vira Drawer sobreposto (100% largura livre)
+    const useDrawerSidebar = isDesktopBand && (w < 1180 || isProjectorMode);
+
+    return {
+      w,
+      h,
+      dpr,
+      tier,
+      label,
+      mode,
+      isProjectorMode,
+      isShortViewport,
+      isDesktopBand,
+      useDrawerSidebar,
+    };
+  }
+
+  function closeSidebarDrawer() {
+    _drawerOpen = false;
+    const sidebar = document.getElementById('sidebar');
+    const backdrop = document.getElementById('sidebar-drawer-backdrop');
+    if (sidebar) sidebar.classList.remove('drawer-open');
+    if (backdrop) backdrop.classList.add('hidden');
+  }
+
+  function openSidebarDrawer() {
+    _drawerOpen = true;
+    const sidebar = document.getElementById('sidebar');
+    const backdrop = document.getElementById('sidebar-drawer-backdrop');
+    if (sidebar) {
+      sidebar.classList.remove('collapsed');
+      sidebar.classList.add('drawer-open');
+    }
+    if (backdrop) backdrop.classList.remove('hidden');
+  }
+
+  function toggleSidebarSmart(forceCollapse = null) {
+    const diag = getViewportDiagnostics();
+    const sidebar = document.getElementById('sidebar');
+    const expandBtn = document.getElementById('desktop-sidebar-expand-btn');
+    if (!sidebar) return;
+
+    if (diag.useDrawerSidebar) {
+      if (forceCollapse === true || _drawerOpen) {
+        closeSidebarDrawer();
+      } else {
+        openSidebarDrawer();
+      }
+      if (expandBtn) expandBtn.classList.remove('hidden');
+      return;
+    }
+
+    const shouldCollapse = forceCollapse !== null ? forceCollapse : !sidebar.classList.contains('collapsed');
+    closeSidebarDrawer();
+    if (shouldCollapse) {
+      sidebar.classList.add('collapsed');
+      if (expandBtn) expandBtn.classList.remove('hidden');
+    } else {
+      sidebar.classList.remove('collapsed');
+      if (expandBtn) expandBtn.classList.add('hidden');
+    }
+    state.settings.sidebarCollapsed = shouldCollapse;
+    writeStore(KEYS.SETTINGS, state.settings);
+  }
+
+  function closeDisplayPopover() {
+    _displayPopoverOpen = false;
+    const pop = document.getElementById('display-mode-popover');
+    if (pop) pop.classList.add('hidden');
+  }
+
+  function toggleFullscreenSmart() {
+    try {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {
+          showToast('Tela cheia bloqueada ou não suportada neste navegador.', 'info');
+        });
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    } catch (_) {}
+  }
+
+  function applyDisplayMode({ save = false } = {}) {
+    const diag = getViewportDiagnostics();
+    const html = document.documentElement;
+    const scalePref = state.settings.displayScale || 'auto';
+
+    html.setAttribute('data-display-mode', diag.mode);
+    html.setAttribute('data-effective-mode', diag.isProjectorMode ? 'projector' : 'standard');
+    html.setAttribute('data-viewport-tier', diag.tier);
+    html.setAttribute('data-short-viewport', diag.isShortViewport ? 'true' : 'false');
+    html.setAttribute('data-drawer-sidebar', diag.useDrawerSidebar ? 'true' : 'false');
+
+    // Escala proporcional vetorial segura (nunca quebra position:sticky nem 100dvh)
+    let scaleFactor = 1;
+    if (scalePref === 'auto') {
+      scaleFactor = diag.isProjectorMode ? 1.15 : 1;
+    } else {
+      scaleFactor = Math.max(0.9, Math.min(1.4, Number(scalePref) / 100 || 1));
+    }
+    html.style.setProperty('--ui-scale', String(scaleFactor));
+    if (scalePref === 'auto' && !diag.isProjectorMode) {
+      html.style.removeProperty('font-size');
+    } else {
+      const basePx = Math.max(14.75, Math.min(17.5, 13.7 + diag.w * 0.0014));
+      html.style.fontSize = `${(basePx * scaleFactor).toFixed(2)}px`;
+    }
+
+    // Ajusta Sidebar / Drawer automaticamente conforme resolução e Modo Projeção
+    const sidebar = document.getElementById('sidebar');
+    const expandBtn = document.getElementById('desktop-sidebar-expand-btn');
+    if (sidebar && diag.isDesktopBand) {
+      if (diag.useDrawerSidebar) {
+        sidebar.classList.add('is-drawer');
+        sidebar.classList.remove('collapsed');
+        if (!_drawerOpen) {
+          sidebar.classList.remove('drawer-open');
+        }
+        if (expandBtn) expandBtn.classList.remove('hidden');
+      } else {
+        sidebar.classList.remove('is-drawer');
+        closeSidebarDrawer();
+        if (state.settings.sidebarCollapsed) {
+          sidebar.classList.add('collapsed');
+          if (expandBtn) expandBtn.classList.remove('hidden');
+        } else {
+          sidebar.classList.remove('collapsed');
+          if (expandBtn) expandBtn.classList.add('hidden');
+        }
+      }
+    } else if (sidebar) {
+      sidebar.classList.remove('is-drawer', 'drawer-open');
+      closeSidebarDrawer();
+      if (expandBtn) expandBtn.classList.add('hidden');
+    }
+
+    // Atualiza visual do botão flutuante Desktop & Mobile
+    const fab = document.getElementById('desktop-display-fab');
+    const fabIco = document.getElementById('desktop-display-fab-ico');
+    const fabLbl = document.getElementById('desktop-display-fab-lbl');
+    const mobBtn = document.getElementById('topbar-display-btn');
+    const pctLabel = Math.round(scaleFactor * 100);
+
+    if (fab) {
+      fab.classList.toggle('is-projector', diag.isProjectorMode);
+      if (fabIco) fabIco.textContent = diag.isProjectorMode ? '🔴' : '📽️';
+      if (fabLbl) {
+        fabLbl.textContent = diag.isProjectorMode
+          ? `Projeção ${pctLabel}%`
+          : scalePref !== 'auto'
+            ? `Tela ${pctLabel}%`
+            : 'Tela';
+      }
+    }
+    if (mobBtn) {
+      mobBtn.classList.toggle('is-projector', diag.isProjectorMode);
+    }
+
+    if (save) {
+      writeStore(KEYS.SETTINGS, state.settings);
+    }
+
+    if (_displayPopoverOpen) {
+      renderDisplayPopover();
+    }
+  }
+
+  function renderDisplayPopover() {
+    const pop = document.getElementById('display-mode-popover');
+    if (!pop) return;
+    const diag = getViewportDiagnostics();
+    const scalePref = state.settings.displayScale || 'auto';
+    const isFs = Boolean(document.fullscreenElement);
+
+    pop.innerHTML = `
+      <div class="dp-head">
+        <div>
+          <div class="dp-title">📐 Exibição & Modo Projeção</div>
+          <div class="dp-diag">${diag.w}×${diag.h}px • DPR ${diag.dpr} • ${esc(diag.label)}</div>
+        </div>
+        <button class="icon-btn-ghost" id="dp-close-btn" aria-label="Fechar">✕</button>
+      </div>
+
+      <div class="dp-section-lbl">Modo de Exibição</div>
+      <div class="dp-mode-grid">
+        <button class="dp-opt-btn ${diag.mode === 'auto' ? 'active' : ''}" data-dp-mode="auto">
+          <span>✨</span><strong>Automático</strong>
+        </button>
+        <button class="dp-opt-btn ${diag.mode === 'standard' ? 'active' : ''}" data-dp-mode="standard">
+          <span>💻</span><strong>Padrão</strong>
+        </button>
+        <button class="dp-opt-btn ${diag.mode === 'projector' ? 'active is-proj' : ''}" data-dp-mode="projector">
+          <span>📽️</span><strong>Projeção</strong>
+        </button>
+      </div>
+
+      <div class="dp-section-lbl">Escala Tipográfica Proporcional</div>
+      <div class="dp-scale-grid">
+        ${['auto', 90, 100, 115, 125, 140].map((val) => `
+          <button class="dp-scale-btn ${String(scalePref) === String(val) ? 'active' : ''}" data-dp-scale="${val}">
+            ${val === 'auto' ? 'Auto' : `${val}%`}
+          </button>
+        `).join('')}
+      </div>
+
+      <div class="dp-footer">
+        <button class="btn btn-xs btn-outline" id="dp-fullscreen-btn" style="flex:1;">
+          ${isFs ? '🗗 Sair Tela Cheia' : '⛶ Tela Cheia'}
+        </button>
+        <button class="btn btn-xs btn-outline" id="dp-reset-btn">↺ Reset</button>
+      </div>
+      <div class="dp-hint">Atalhos: <strong>Alt + P</strong> (Projeção) • <strong>Ctrl + B</strong> (Menu)</div>
+    `;
+
+    pop.querySelector('#dp-close-btn').onclick = closeDisplayPopover;
+    pop.querySelectorAll('[data-dp-mode]').forEach((btn) => {
+      btn.onclick = () => {
+        state.settings.displayMode = btn.dataset.dpMode;
+        applyDisplayMode({ save: true });
+        if (btn.dataset.dpMode === 'projector') {
+          showToast('📽️ Modo Projeção / Auditório ativado (Alto Contraste + Menu Gaveta).', 'success');
+        }
+      };
+    });
+    pop.querySelectorAll('[data-dp-scale]').forEach((btn) => {
+      btn.onclick = () => {
+        const raw = btn.dataset.dpScale;
+        state.settings.displayScale = raw === 'auto' ? 'auto' : Number(raw);
+        applyDisplayMode({ save: true });
+      };
+    });
+    pop.querySelector('#dp-fullscreen-btn').onclick = () => {
+      toggleFullscreenSmart();
+      setTimeout(() => renderDisplayPopover(), 200);
+    };
+    pop.querySelector('#dp-reset-btn').onclick = () => {
+      state.settings.displayMode = 'auto';
+      state.settings.displayScale = 'auto';
+      applyDisplayMode({ save: true });
+      showToast('Exibição restaurada para o modo Automático.', 'info');
+    };
+  }
+
+  function toggleDisplayPopover() {
+    const pop = document.getElementById('display-mode-popover');
+    if (!pop) return;
+    _displayPopoverOpen = !_displayPopoverOpen;
+    if (_displayPopoverOpen) {
+      renderDisplayPopover();
+      pop.classList.remove('hidden');
+    } else {
+      pop.classList.add('hidden');
+    }
+  }
+
+  // =========================================================================
   // BOOT ULTRARRÁPIDO (< 50ms)
   // =========================================================================
   async function boot() {
@@ -8153,10 +8449,18 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
 
     applyThemeAndPalette();
 
-    // Fecha o menu do nome do usuário na sidebar ao clicar fora
+    // Fecha o menu do nome do usuário na sidebar e o popover de exibição ao clicar fora
     document.addEventListener('click', (e) => {
       if (!e.target.closest('.sidebar-user-wrap')) {
         closeSidebarUserMenu();
+      }
+      if (
+        _displayPopoverOpen &&
+        !e.target.closest('#display-mode-popover') &&
+        !e.target.closest('#desktop-display-fab') &&
+        !e.target.closest('#topbar-display-btn')
+      ) {
+        closeDisplayPopover();
       }
     });
 
@@ -8192,42 +8496,68 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
     renderChrome();
     renderMain();
 
-    function toggleSidebar(forceState = null) {
-      const sidebar = document.getElementById('sidebar');
-      const expandBtn = document.getElementById('desktop-sidebar-expand-btn');
-      if (!sidebar) return;
-
-      const shouldCollapse = forceState !== null ? forceState : !sidebar.classList.contains('collapsed');
-      if (shouldCollapse) {
-        sidebar.classList.add('collapsed');
-        if (expandBtn) expandBtn.classList.remove('hidden');
-      } else {
-        sidebar.classList.remove('collapsed');
-        if (expandBtn) expandBtn.classList.add('hidden');
-      }
-
-      state.settings.sidebarCollapsed = shouldCollapse;
-      writeStore(KEYS.SETTINGS, state.settings);
-    }
+    // Inicializa Motor Multi-Tela & Modo Projeção (Alt+P)
+    applyDisplayMode({ save: false });
 
     const sidebarToggleBtn = document.getElementById('sidebar-toggle-btn');
-    if (sidebarToggleBtn) sidebarToggleBtn.onclick = () => toggleSidebar(true);
+    if (sidebarToggleBtn) sidebarToggleBtn.onclick = () => toggleSidebarSmart(true);
 
     const desktopExpandBtn = document.getElementById('desktop-sidebar-expand-btn');
-    if (desktopExpandBtn) desktopExpandBtn.onclick = () => toggleSidebar(false);
+    if (desktopExpandBtn) desktopExpandBtn.onclick = () => toggleSidebarSmart(false);
+
+    const drawerBackdrop = document.getElementById('sidebar-drawer-backdrop');
+    if (drawerBackdrop) drawerBackdrop.onclick = closeSidebarDrawer;
+
+    const desktopDisplayFab = document.getElementById('desktop-display-fab');
+    if (desktopDisplayFab) {
+      desktopDisplayFab.onclick = (e) => {
+        e.stopPropagation();
+        toggleDisplayPopover();
+      };
+    }
+
+    const topbarDisplayBtn = document.getElementById('topbar-display-btn');
+    if (topbarDisplayBtn) {
+      topbarDisplayBtn.onclick = (e) => {
+        e.stopPropagation();
+        toggleDisplayPopover();
+      };
+    }
+
+    const onViewportChange = () => {
+      if (_displayResizeRaf) cancelAnimationFrame(_displayResizeRaf);
+      _displayResizeRaf = requestAnimationFrame(() => applyDisplayMode({ save: false }));
+    };
+    window.addEventListener('resize', onViewportChange, { passive: true });
+    window.addEventListener('orientationchange', onViewportChange, { passive: true });
+    document.addEventListener('fullscreenchange', () => {
+      if (_displayPopoverOpen) renderDisplayPopover();
+    });
 
     window.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b' && !e.altKey) {
         e.preventDefault();
-        toggleSidebar();
+        toggleSidebarSmart();
+      } else if (e.altKey && e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        state.settings.displayMode = state.settings.displayMode === 'projector' ? 'auto' : 'projector';
+        applyDisplayMode({ save: true });
+        showToast(
+          state.settings.displayMode === 'projector'
+            ? '📽️ Modo Projeção / Auditório ATIVADO (Alt + P para sair)'
+            : '💻 Modo Projeção desativado — retornando ao Automático',
+          state.settings.displayMode === 'projector' ? 'success' : 'info'
+        );
+      } else if (e.key === 'Escape') {
+        if (_displayPopoverOpen) closeDisplayPopover();
+        if (_drawerOpen) closeSidebarDrawer();
       }
     });
 
-    if (state.settings.sidebarCollapsed && window.innerWidth >= 860) {
-      toggleSidebar(true);
-    }
-
-    document.getElementById('sidebar-new-sermon-btn').onclick = createNewSermonAndOpen;
+    document.getElementById('sidebar-new-sermon-btn').onclick = () => {
+      closeSidebarDrawer();
+      createNewSermonAndOpen();
+    };
     document.getElementById('topbar-theme-btn').onclick = toggleTheme;
     const topbarLogout = document.getElementById('topbar-logout-btn');
     if (topbarLogout) topbarLogout.onclick = performLogout;
