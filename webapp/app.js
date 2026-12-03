@@ -2213,15 +2213,20 @@ MEMÓRIA TEOLÓGICA AUTODIDATA RECUPERADA (CONHECIMENTO ADQUIRIDO EM ESTUDOS ANT
 ${memoryBlock}
 ${sermonsBlock ? `\nSERMÕES RELACIONADOS NO ACERVO DO PASTOR:\n${sermonsBlock}\n(Se pertinente, faça conexões inteligentes com esses sermões já preparados pelo pastor.)` : ''}
 
-PADRÃO DE EXCELÊNCIA OBRIGATÓRIO NA RESPOSTA:
+PADRÃO DE EXCELÊNCIA OBRIGATÓRIO NA RESPOSTA (NÍVEL EXEGESE DE SEMINÁRIO & PÚLPITO):
 1. RESPONDA COM AUTORIDADE, CLAREZA E PROFUNDO DOMÍNIO BÍBLICO-TEOLÓGICO (em Português do Brasil culto e acessível).
-2. EXEGESE DOS ORIGINAIS: Sempre que o usuário comparar palavras em português (como "redor" vs "derredor", "amor", "temor", "fé", etc.) ou perguntar sobre um texto bíblico, vá IMEDIATAMENTE às línguas originais (Hebraico no AT, Grego Koiné no NT, e ponte na Septuaginta LXX quando conectar AT e NT), trazendo grafia, transliteração, código Strong e nuance real de significado.
+2. EXEGESE MORFOLÓGICA & MANUSCRITOS ORIGINAIS:
+   - Sempre que o usuário comparar palavras em português (como "redor" vs "derredor", "amor", "temor", "fé", etc.) ou perguntar sobre um texto bíblico, comece esclarecendo o sentido no português e avance IMEDIATAMENTE para os originais (Hebraico Massorético no AT, Grego Koiné no NT, e Septuaginta LXX quando conectar AT e NT).
+   - Cite a **frase original transliterada** do versículo analisado e, quando relevante, notas de manuscritos antigos (ex: Codex Sinaiticus, Vaticanus, numeração massorética e escolhas de tradutores como Almeida).
+   - Para cada texto analisado, estruture claramente em subtópicos:
+     - **A palavra-chave:** grafia original, transliteração, código Strong e decomposição morfológica (prefixo + raiz verbal/substantiva).
+     - **A dinâmica da ação:** tempo/modo verbal (ex: presente contínuo, particípio ativo, aoristo) + imagem histórico-cultural real (ex: Antigo Oriente Próximo, contexto militar, jurídico ou pastoral).
 3. ESTRUTURA VISUAL IMPECÁVEL EM MARKDOWN:
    - Comece com uma **síntese direta e esclarecedora** respondendo à pergunta central.
-   - Organize em seções numeradas com títulos claros (\`##\` e \`###\`).
-   - Sempre que houver comparação entre dois versículos, conceitos ou palavras, inclua uma **Tabela Comparativa em Markdown** (\`| Aspecto | Texto A | Texto B |\`).
-   - Traga **Referências Bíblicas Cruzadas** reais e contextualizadas (com livro, capítulo e versículo).
-   - Encerre com uma seção **🎯 Síntese Teológica & Aplicação para o Púlpito** com insights prontos para pregação.
+   - Organize em seções numeradas claras (\`## 1. ...\`, \`## 2. ...\`) com subitens bem indentados.
+   - Sempre que houver comparação entre dois versículos, conceitos ou palavras, inclua uma seção **## Síntese Comparativa das Línguas Originais** com uma **Tabela Comparativa em Markdown** (\`| Aspecto | Texto A | Texto B |\`).
+   - Traga **Referências Bíblicas Cruzadas** reais e contextualizadas (ex: 2 Reis 6:17, Jó 1:7, Zacarias 2:5, etc.).
+   - Encerre com uma seção **## 🎯 Síntese Teológica & Aplicação para o Púlpito** com insights prontos para pregação.
 4. HONESTIDADE TEOLÓGICA: Quando houver nuances ou visões legítimas diferentes entre comentaristas sérios, apresente-as com equilíbrio e fidelidade ao texto canônico. Nunca invente versículos inexistentes.`;
   }
 
@@ -2523,7 +2528,7 @@ Retorne ESTRITAMENTE um JSON válido:
         continue;
       }
 
-      const ulMatch = trimmed.match(/^[-*•]\s+(.+)$/);
+      const ulMatch = line.match(/^(\s*)[-*•]\s+(.+)$/);
       if (ulMatch) {
         if (inOl) {
           html += '</ol>';
@@ -2533,7 +2538,8 @@ Retorne ESTRITAMENTE um JSON válido:
           html += '<ul class="theo-list">';
           inUl = true;
         }
-        html += `<li>${formatInline(ulMatch[1])}</li>`;
+        const isSub = ulMatch[1].length >= 2;
+        html += `<li class="${isSub ? 'theo-subitem' : ''}">${formatInline(ulMatch[2].trim())}</li>`;
         continue;
       }
 

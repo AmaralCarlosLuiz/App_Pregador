@@ -3243,6 +3243,12 @@ body.theme-light .tag-blue {
   margin-bottom: 6px;
 }
 
+.theo-markdown-body .theo-list li.theo-subitem {
+  margin-left: 18px;
+  list-style-type: circle;
+  color: var(--text);
+}
+
 .theo-markdown-body .theo-quote {
   margin: 12px 0;
   padding: 10px 14px;
