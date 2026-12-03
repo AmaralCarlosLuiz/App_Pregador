@@ -21,6 +21,8 @@
     ADMIN_AUTH: 'pp_web_admin_auth_v1',
     USERS: 'pp_web_users_v2',
     AUDIT_LOGS: 'pp_web_audit_logs_v1',
+    AI_MEMORY: 'pp_web_ai_memory_v1',
+    AI_CHATS: 'pp_web_ai_chats_v1',
   };
 
   const SERMON_CATEGORIES = [
@@ -596,6 +598,30 @@
     geminiLastModelSync: null,
   };
 
+  const HERMENEUTIC_PROFILES = [
+    'Expositivo Clássico & Ortodoxo (Gramático-Histórico)',
+    'Bíblico-Pentecostal & Avivamento (Fidelidade Textual)',
+    'Reformado Histórico & Teologia da Aliança',
+    'Pastoral, Devocional & Aplicação Familiar',
+    'Acadêmico de Seminário (Línguas Originais & Patrística)',
+  ];
+
+  const DEFAULT_AI_MEMORY = {
+    autoLearn: true,
+    xp: 0,
+    totalQueries: 0,
+    totalDeepExegeses: 0,
+    totalSermonsInfluenced: 0,
+    hermeneuticProfile: HERMENEUTIC_PROFILES[0],
+    depthMode: 'profundo', // 'objetivo' | 'profundo' | 'academico'
+    learnedStyleRules: [
+      'Sempre apresentar análise dos termos originais em Hebraico/Grego com transliteração e número Strong quando enriquecer a exegese.',
+      'Estruturar a resposta com títulos hierárquicos claros, referências bíblicas cruzadas verificáveis, tabela comparativa quando confrontar versículos/conceitos e aplicação pastoral prática.',
+    ],
+    knowledgeCards: [],
+    updatedAt: null,
+  };
+
   function applyThemeAndPalette() {
     const isLight = state.settings.theme === 'light';
     document.body.className = `theme-${isLight ? 'light' : 'dark'}`;
@@ -682,6 +708,17 @@
       theme: 'Entre Salmo 22 e a Crucificação de Jesus',
       ref: 'Salmos 22 / Mateus 27:35-50',
       sermonType: 'Expositivo',
+    },
+    aiMemory: JSON.parse(JSON.stringify(DEFAULT_AI_MEMORY)),
+    theologian: {
+      sessions: [],
+      activeSessionId: null,
+      isSending: false,
+      showMemoryPanel: false,
+      showHistoryDrawer: false,
+      memorySearch: '',
+      draftInput: '',
+      thinkingStatus: '',
     },
     pulpit: {
       sermon: null,
@@ -1077,7 +1114,7 @@
             writeStore(KEYS.PROFILE, state.profile);
 
             if (remoteProf.settings && typeof remoteProf.settings === 'object') {
-              const { _deletedIds, _adminAuth, ...cleanSettings } = remoteProf.settings;
+              const { _deletedIds, _adminAuth, _aiMemory, ...cleanSettings } = remoteProf.settings;
               if (Object.keys(cleanSettings).length > 0) {
                 state.settings = { ...state.settings, ...cleanSettings };
                 applyThemeAndPalette();
@@ -1090,6 +1127,9 @@
                   state.adminAuth = { ...DEFAULT_ADMIN_AUTH, ..._adminAuth };
                   writeStore(KEYS.ADMIN_AUTH, state.adminAuth);
                 }
+              }
+              if (_aiMemory && typeof _aiMemory === 'object') {
+                mergeRemoteAiMemory(_aiMemory);
               }
               if (Array.isArray(_deletedIds)) {
                 _deletedIds.forEach((d) => state.deletedIds.add(d));
@@ -1119,6 +1159,10 @@
               ...state.settings,
               _adminAuth: state.adminAuth,
               _deletedIds: Array.from(state.deletedIds),
+              _aiMemory: {
+                ...state.aiMemory,
+                knowledgeCards: (state.aiMemory.knowledgeCards || []).slice(0, 80),
+              },
             },
             updated_at: nowIso,
           }),
@@ -1953,6 +1997,793 @@
     return res.data;
   }
 
+  // =========================================================================
+  // ADD-ON: CÉREBRO TEOLÓGICO AUTODIDATA & CONSULTOR EXEGÉTICO EVOLUTIVO
+  // =========================================================================
+  const AI_EVOLUTION_STAGES = [
+    { level: 1, name: 'Aprendiz Homilético', minXp: 0, maxXp: 50, icon: '🌱' },
+    { level: 2, name: 'Pesquisador Bíblico', minXp: 50, maxXp: 150, icon: '📖' },
+    { level: 3, name: 'Exegeta dos Originais', minXp: 150, maxXp: 350, icon: '📜' },
+    { level: 4, name: 'Mestre em Teologia', minXp: 350, maxXp: 700, icon: '🏛️' },
+    { level: 5, name: 'Doutor Homilético Autodidata', minXp: 700, maxXp: 1500, icon: '👑' },
+  ];
+
+  function getAiEvolutionStage(xpValue = null) {
+    const xp = Number(xpValue !== null ? xpValue : state.aiMemory?.xp || 0);
+    let current = AI_EVOLUTION_STAGES[0];
+    for (const st of AI_EVOLUTION_STAGES) {
+      if (xp >= st.minXp) current = st;
+    }
+    const nextIdx = AI_EVOLUTION_STAGES.findIndex((s) => s.level === current.level) + 1;
+    const next = AI_EVOLUTION_STAGES[nextIdx] || null;
+    const pct = next
+      ? Math.min(100, Math.max(0, Math.round(((xp - current.minXp) / (next.minXp - current.minXp)) * 100)))
+      : 100;
+    return { ...current, xp, next, pct };
+  }
+
+  function saveAiMemory({ syncCloud = true } = {}) {
+    state.aiMemory.updatedAt = new Date().toISOString();
+    writeStore(KEYS.AI_MEMORY, state.aiMemory);
+    if (syncCloud) {
+      markProfileUpdated();
+      syncCloudNow({ silent: true, pushProfile: true });
+    }
+  }
+
+  function saveTheologianSessions() {
+    // Mantém até 30 conversas mais recentes com até 40 mensagens cada
+    const trimmed = (state.theologian.sessions || []).slice(0, 30).map((sess) => ({
+      ...sess,
+      messages: (sess.messages || []).slice(-40),
+    }));
+    state.theologian.sessions = trimmed;
+    writeStore(KEYS.AI_CHATS, trimmed);
+  }
+
+  function mergeRemoteAiMemory(remoteMem) {
+    if (!remoteMem || typeof remoteMem !== 'object') return;
+    const localCards = Array.isArray(state.aiMemory.knowledgeCards) ? state.aiMemory.knowledgeCards : [];
+    const remoteCards = Array.isArray(remoteMem.knowledgeCards) ? remoteMem.knowledgeCards : [];
+    const cardMap = new Map();
+    [...remoteCards, ...localCards].forEach((c) => {
+      if (c && c.id) {
+        const prev = cardMap.get(c.id);
+        if (!prev || (c.hits || 0) >= (prev.hits || 0)) {
+          cardMap.set(c.id, c);
+        }
+      }
+    });
+    const mergedCards = Array.from(cardMap.values())
+      .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+      .slice(0, 120);
+
+    const rulesSet = new Set([
+      ...(Array.isArray(remoteMem.learnedStyleRules) ? remoteMem.learnedStyleRules : []),
+      ...(Array.isArray(state.aiMemory.learnedStyleRules) ? state.aiMemory.learnedStyleRules : []),
+    ]);
+
+    state.aiMemory = {
+      ...DEFAULT_AI_MEMORY,
+      ...remoteMem,
+      ...state.aiMemory,
+      xp: Math.max(Number(state.aiMemory.xp || 0), Number(remoteMem.xp || 0)),
+      totalQueries: Math.max(Number(state.aiMemory.totalQueries || 0), Number(remoteMem.totalQueries || 0)),
+      totalDeepExegeses: Math.max(Number(state.aiMemory.totalDeepExegeses || 0), Number(remoteMem.totalDeepExegeses || 0)),
+      totalSermonsInfluenced: Math.max(Number(state.aiMemory.totalSermonsInfluenced || 0), Number(remoteMem.totalSermonsInfluenced || 0)),
+      learnedStyleRules: Array.from(rulesSet).slice(0, 20),
+      knowledgeCards: mergedCards,
+    };
+    writeStore(KEYS.AI_MEMORY, state.aiMemory);
+  }
+
+  const RAG_STOPWORDS = new Set([
+    'para', 'como', 'mais', 'sobre', 'esse', 'essa', 'isso', 'este', 'esta', 'pelo', 'pela', 'pelos',
+    'pelas', 'entre', 'quando', 'onde', 'qual', 'quais', 'quem', 'porque', 'pois', 'tambem', 'entao',
+    'mesmo', 'mesma', 'muito', 'muita', 'ajude', 'quero', 'pode', 'traga', 'seja', 'estao', 'foram',
+    'tenho', 'nesse', 'nessa', 'neste', 'nesta', 'aqui', 'voce', 'seus', 'suas', 'nosso', 'nossa',
+    'deles', 'delas', 'dizer', 'fazer', 'contexto', 'diferenca', 'comparar', 'entendimento', 'teologo',
+    'experiente', 'conhecimento', 'vasto', 'referencias', 'biblia', 'versiculo', 'capitulo',
+  ]);
+
+  function normalizeForRag(text) {
+    return String(text || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+  }
+
+  function extractRagTokens(text) {
+    const norm = normalizeForRag(text);
+    const words = norm.match(/[a-z0-9]{3,}/g) || [];
+    const tokens = new Set();
+    words.forEach((w) => {
+      if (!RAG_STOPWORDS.has(w)) tokens.add(w);
+    });
+    // Extrai referências bíblicas explícitas (ex: 1 pedro 5:8, salmos 34:7)
+    const refRegex = /\b(?:[123]\s*)?[a-z]{2,15}\s+\d{1,3}(?:[:.]\d{1,3}(?:-\d{1,3})?)?/g;
+    const refs = norm.match(refRegex) || [];
+    refs.forEach((r) => tokens.add(r.trim().replace(/\s+/g, ' ')));
+    return { tokens: Array.from(tokens), refs: refs.map((r) => r.trim()) };
+  }
+
+  function retrieveRelevantKnowledge(queryText) {
+    const { tokens, refs } = extractRagTokens(queryText);
+    const cards = Array.isArray(state.aiMemory?.knowledgeCards) ? state.aiMemory.knowledgeCards : [];
+    const sermons = Array.isArray(state.allSermons) ? state.allSermons : [];
+
+    const scoredCards = cards
+      .map((card) => {
+        const hay = normalizeForRag(
+          `${card.title || ''} ${card.summary || ''} ${(card.verses || []).join(' ')} ${(card.originalTerms || []).join(' ')} ${(card.tags || []).join(' ')}`
+        );
+        let score = 0;
+        refs.forEach((r) => {
+          if (hay.includes(r)) score += 12;
+        });
+        tokens.forEach((t) => {
+          if (hay.includes(t)) score += t.length >= 6 ? 3 : 2;
+        });
+        return { card, score };
+      })
+      .filter((x) => x.score >= 2)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 5);
+
+    // Incrementa hits nos cards efetivamente recuperados pela inteligência
+    let hitsChanged = false;
+    scoredCards.forEach(({ card }) => {
+      card.hits = (card.hits || 0) + 1;
+      hitsChanged = true;
+    });
+    if (hitsChanged) {
+      writeStore(KEYS.AI_MEMORY, state.aiMemory);
+    }
+
+    const scoredSermons = sermons
+      .map((s) => {
+        const hay = normalizeForRag(
+          `${s.title || ''} ${s.biblicalReference || ''} ${s.category || ''} ${s.introduction || ''}`
+        );
+        let score = 0;
+        refs.forEach((r) => {
+          if (hay.includes(r)) score += 10;
+        });
+        tokens.forEach((t) => {
+          if (hay.includes(t)) score += 2;
+        });
+        return { sermon: s, score };
+      })
+      .filter((x) => x.score >= 4)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 3);
+
+    return {
+      cards: scoredCards.map((x) => x.card),
+      sermons: scoredSermons.map((x) => x.sermon),
+      totalMemorySize: cards.length,
+    };
+  }
+
+  function buildTheologianSystemPrompt(ragResult) {
+    const mem = state.aiMemory || DEFAULT_AI_MEMORY;
+    const stage = getAiEvolutionStage(mem.xp);
+    const prof = state.profile || DEFAULT_PROFILE;
+
+    const depthDirectives = {
+      objetivo:
+        'MODO OBJETIVO: Seja claro, direto e bem estruturado, mantendo rigor exegético, termos originais essenciais e referências bíblicas precisas sem prolixidade.',
+      profundo:
+        'MODO PROFUNDO (PADRÃO GEMINI TEÓLOGO): Entregue uma resposta exegética rica, detalhada, estruturada em tópicos claros com subtítulos, análise filológica do Hebraico/Aramaico/Grego (transliteração + Strong), contexto histórico-gramatical, tabela comparativa sempre que houver comparação entre versículos ou termos, referências bíblicas cruzadas abundantes e aplicação pastoral/homilética.',
+      academico:
+        'MODO ACADÊMICO DE SEMINÁRIO: Aprofunde no nível de pós-graduação teológica — aborde semântica histórica, morfologia verbal no Hebraico e Grego Koiné, pontes com a Septuaginta (LXX), nuances entre traduções (ARC, ARA, NVI, NAA), paralelos no Antigo Oriente Próximo / judaísmo do Segundo Templo e citações de grandes teólogos clássicos (ex: Agostinho, Calvino, Spurgeon, Matthew Henry, John Stott, Hendriksen).',
+    };
+
+    const rulesBlock = (mem.learnedStyleRules || []).length
+      ? mem.learnedStyleRules.map((r, i) => `${i + 1}. ${r}`).join('\n')
+      : '1. Priorizar fidelidade bíblica, clareza homilética e profundidade exegética.';
+
+    const memoryBlock = (ragResult?.cards || []).length
+      ? ragResult.cards
+          .map(
+            (c, i) =>
+              `[Memória #${i + 1}] ${c.title} | Versos: ${(c.verses || []).join(', ')} | Originais: ${(c.originalTerms || []).join(', ')} | Síntese: ${c.summary}`
+          )
+          .join('\n')
+      : 'Nenhum estudo prévio específico recuperado para este tema ainda (primeira exploração — crie base sólida para consolidar na memória).';
+
+    const sermonsBlock = (ragResult?.sermons || []).length
+      ? ragResult.sermons
+          .map((s) => `- Sermão "${s.title}" (${s.biblicalReference || 'Sem ref.'})`)
+          .join('\n')
+      : '';
+
+    return `Você é o TEÓLOGO SÊNIOR & MENTOR EXEGÉTICO AUTODIDATA da plataforma Pregador Pro, servindo a ${prof.fullName} (${prof.ministryTitle}${prof.churchName ? ` — ${prof.churchName}` : ''}).
+Seu nível cognitivo atual nesta bancada é: Nível ${stage.level} (${stage.name}, ${mem.totalQueries || 0} consultas e ${ragResult?.totalMemorySize || 0} memórias teológicas consolidadas).
+
+PERFIL HERMENÊUTICO PREFERIDO DO PASTOR:
+${mem.hermeneuticProfile || HERMENEUTIC_PROFILES[0]}
+
+${depthDirectives[mem.depthMode || 'profundo'] || depthDirectives.profundo}
+
+REGRAS DE ESTILO APRENDIDAS COM O PASTOR (EVOLUÇÃO CONTÍNUA):
+${rulesBlock}
+
+MEMÓRIA TEOLÓGICA AUTODIDATA RECUPERADA (CONHECIMENTO ADQUIRIDO EM ESTUDOS ANTERIORES):
+${memoryBlock}
+${sermonsBlock ? `\nSERMÕES RELACIONADOS NO ACERVO DO PASTOR:\n${sermonsBlock}\n(Se pertinente, faça conexões inteligentes com esses sermões já preparados pelo pastor.)` : ''}
+
+PADRÃO DE EXCELÊNCIA OBRIGATÓRIO NA RESPOSTA:
+1. RESPONDA COM AUTORIDADE, CLAREZA E PROFUNDO DOMÍNIO BÍBLICO-TEOLÓGICO (em Português do Brasil culto e acessível).
+2. EXEGESE DOS ORIGINAIS: Sempre que o usuário comparar palavras em português (como "redor" vs "derredor", "amor", "temor", "fé", etc.) ou perguntar sobre um texto bíblico, vá IMEDIATAMENTE às línguas originais (Hebraico no AT, Grego Koiné no NT, e ponte na Septuaginta LXX quando conectar AT e NT), trazendo grafia, transliteração, código Strong e nuance real de significado.
+3. ESTRUTURA VISUAL IMPECÁVEL EM MARKDOWN:
+   - Comece com uma **síntese direta e esclarecedora** respondendo à pergunta central.
+   - Organize em seções numeradas com títulos claros (\`##\` e \`###\`).
+   - Sempre que houver comparação entre dois versículos, conceitos ou palavras, inclua uma **Tabela Comparativa em Markdown** (\`| Aspecto | Texto A | Texto B |\`).
+   - Traga **Referências Bíblicas Cruzadas** reais e contextualizadas (com livro, capítulo e versículo).
+   - Encerre com uma seção **🎯 Síntese Teológica & Aplicação para o Púlpito** com insights prontos para pregação.
+4. HONESTIDADE TEOLÓGICA: Quando houver nuances ou visões legítimas diferentes entre comentaristas sérios, apresente-as com equilíbrio e fidelidade ao texto canônico. Nunca invente versículos inexistentes.`;
+  }
+
+  async function callGeminiChatWithCascade(chatMessages, systemInstruction, preferredModel, apiKey) {
+    const verifiedModels = [
+      'gemini-3.5-flash-lite',
+      'gemini-3.1-flash-lite-preview',
+      'gemini-3.8-flash',
+      'gemini-3.1-pro-preview',
+    ];
+
+    let cleanPref = sanitizeActiveGeminiModel();
+    if (preferredModel && !isGeminiModelBlacklisted(preferredModel)) {
+      cleanPref = preferredModel.replace(/^models\//, '').trim();
+    }
+
+    const avail = getAvailableGeminiModels();
+    const otherDiscovered = Object.keys(avail)
+      .filter((m) => !verifiedModels.includes(m) && !isGeminiModelBlacklisted(m))
+      .sort((a, b) => scoreGeminiModel(b) - scoreGeminiModel(a));
+
+    const pool = [cleanPref, ...verifiedModels, ...otherDiscovered];
+    const candidateSet = new Set();
+    const uniqueCandidates = [];
+    pool.forEach((m) => {
+      const clean = (m || '').replace(/^models\//, '').trim();
+      if (clean && !isGeminiModelBlacklisted(clean) && !candidateSet.has(clean) && uniqueCandidates.length < 5) {
+        candidateSet.add(clean);
+        uniqueCandidates.push(clean);
+      }
+    });
+
+    const contents = chatMessages.slice(-12).map((m) => ({
+      role: m.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: String(m.text || '') }],
+    }));
+
+    let lastErrorMsg = '';
+
+    for (let i = 0; i < uniqueCandidates.length; i++) {
+      const model = uniqueCandidates[i];
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const payload = {
+          systemInstruction: {
+            parts: [{ text: systemInstruction }],
+          },
+          contents,
+          generationConfig: {
+            temperature: 0.45,
+            maxOutputTokens: 8192,
+          },
+        };
+
+        const res = await fetchGeminiWithRetry(
+          url,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          },
+          0,
+          38000 // Timeout generoso de 38s para respostas teológicas extensas e profundas
+        );
+
+        if (res.ok) {
+          const data = await res.json();
+          const parts = data?.candidates?.[0]?.content?.parts || [];
+          const txt = parts.map((p) => p.text || '').join('').trim();
+          if (txt) {
+            if (state.settings.geminiModel !== model) {
+              state.settings.geminiModel = model;
+              writeStore(KEYS.SETTINGS, state.settings);
+            }
+            return { success: true, text: txt, usedModel: model };
+          }
+        } else {
+          const errData = await res.json().catch(() => ({}));
+          lastErrorMsg = errData?.error?.message || `HTTP ${res.status}`;
+          console.warn(`[Teólogo IA Cascade] ${model} retornou ${res.status}: ${lastErrorMsg}`);
+          if (res.status === 404 || res.status === 400 || (res.status === 429 && lastErrorMsg.includes('limit: 0'))) {
+            _runtimeBlacklistedModels.add(model);
+            if (state.settings.geminiDiscoveredModels?.[model]) {
+              delete state.settings.geminiDiscoveredModels[model];
+              writeStore(KEYS.SETTINGS, state.settings);
+            }
+          }
+        }
+      } catch (err) {
+        lastErrorMsg = err.message || String(err);
+        console.warn(`[Teólogo IA Cascade] Falha em ${model}:`, err);
+      }
+    }
+
+    return { success: false, error: lastErrorMsg, usedModel: cleanPref };
+  }
+
+  function extractFallbackKnowledgeCard(question, answer) {
+    const cleanQ = String(question || '').trim();
+    const firstHeading = (String(answer || '').match(/^#{1,3}\s+(.+)$/m) || [])[1];
+    const title = (firstHeading || cleanQ.slice(0, 72) || 'Estudo Teológico')
+      .replace(/[*_`#]/g, '')
+      .trim()
+      .slice(0, 82);
+
+    const verseMatches = Array.from(
+      new Set(
+        (String(question + ' ' + answer).match(/\b(?:[123]\s*)?[A-ZÀ-Ú][a-zà-ú]{2,15}\s+\d{1,3}[:.]\d{1,3}(?:-\d{1,3})?/g) || [])
+          .map((v) => v.trim())
+      )
+    ).slice(0, 6);
+
+    const strongMatches = Array.from(
+      new Set((String(answer || '').match(/\b[HG]\d{3,5}\b/g) || []))
+    ).slice(0, 6);
+
+    const plainSummary = String(answer || '')
+      .replace(/[#*`>|]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 260);
+
+    const { tokens } = extractRagTokens(cleanQ);
+    return {
+      id: uuid(),
+      title,
+      summary: plainSummary + (plainSummary.length >= 255 ? '...' : ''),
+      verses: verseMatches,
+      originalTerms: strongMatches,
+      tags: tokens.slice(0, 6),
+      createdAt: new Date().toISOString(),
+      hits: 0,
+      sourceQuestion: cleanQ.slice(0, 180),
+    };
+  }
+
+  async function distillAndStoreKnowledge(question, answer, apiKey, { silent = true } = {}) {
+    let card = null;
+    if (apiKey && navigator.onLine) {
+      try {
+        const distillPrompt = `Extraia o conhecimento teológico essencial desta interação para a Memória Autodidata de um Pastor.
+PERGUNTA: "${String(question || '').slice(0, 500)}"
+RESPOSTA: "${String(answer || '').slice(0, 2800)}"
+
+Retorne ESTRITAMENTE um JSON válido:
+{
+  "title": "Título conciso e preciso do aprendizado teológico (máx 75 caracteres)",
+  "summary": "Síntese teológica densa e útil em 2 frases (máx 260 caracteres) capturando a conclusão exegética principal.",
+  "verses": ["Ref 1", "Ref 2", "Ref 3"],
+  "originalTerms": ["termo original + transliteração/Strong (se houver)"],
+  "tags": ["tag1", "tag2", "tag3", "tag4"]
+}`;
+        const res = await callGeminiJsonWithCascade(distillPrompt, state.settings.geminiModel, apiKey);
+        if (res.success && res.data && res.data.title && res.data.summary) {
+          card = {
+            id: uuid(),
+            title: String(res.data.title).slice(0, 90),
+            summary: String(res.data.summary).slice(0, 320),
+            verses: Array.isArray(res.data.verses) ? res.data.verses.slice(0, 6) : [],
+            originalTerms: Array.isArray(res.data.originalTerms) ? res.data.originalTerms.slice(0, 6) : [],
+            tags: Array.isArray(res.data.tags) ? res.data.tags.slice(0, 6) : [],
+            createdAt: new Date().toISOString(),
+            hits: 0,
+            sourceQuestion: String(question || '').slice(0, 180),
+          };
+        }
+      } catch (e) {
+        console.warn('[Auto-Learn] Fallback extrator local usado:', e);
+      }
+    }
+
+    if (!card) {
+      card = extractFallbackKnowledgeCard(question, answer);
+    }
+
+    // Evita duplicação por título idêntico normalizado
+    const normNewTitle = normalizeForRag(card.title);
+    const existingIdx = (state.aiMemory.knowledgeCards || []).findIndex(
+      (c) => normalizeForRag(c.title) === normNewTitle
+    );
+
+    if (existingIdx >= 0) {
+      state.aiMemory.knowledgeCards[existingIdx] = {
+        ...state.aiMemory.knowledgeCards[existingIdx],
+        ...card,
+        id: state.aiMemory.knowledgeCards[existingIdx].id,
+        hits: (state.aiMemory.knowledgeCards[existingIdx].hits || 0) + 1,
+      };
+      card = state.aiMemory.knowledgeCards[existingIdx];
+    } else {
+      state.aiMemory.knowledgeCards = [card, ...(state.aiMemory.knowledgeCards || [])].slice(0, 120);
+      state.aiMemory.xp = (state.aiMemory.xp || 0) + 15;
+    }
+
+    state.aiMemory.totalDeepExegeses = (state.aiMemory.totalDeepExegeses || 0) + 1;
+    saveAiMemory({ syncCloud: true });
+    if (!silent) {
+      showToast(`🧠 Consolidado na Memória Autodidata (+15 XP): "${card.title}"`, 'success');
+    }
+    return card;
+  }
+
+  function renderTheologyMarkdown(rawText) {
+    if (!rawText) return '';
+    // 1. Escapa HTML para segurança total contra XSS
+    const escaped = esc(String(rawText).replace(/\r\n/g, '\n'));
+    const lines = escaped.split('\n');
+    let html = '';
+    let inUl = false;
+    let inOl = false;
+    let inTable = false;
+    let tableRows = [];
+
+    const formatInline = (str) =>
+      str
+        .replace(/`([^`]+)`/g, '<code class="theo-code">$1</code>')
+        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, '$1<em>$2</em>');
+
+    const flushLists = () => {
+      if (inUl) {
+        html += '</ul>';
+        inUl = false;
+      }
+      if (inOl) {
+        html += '</ol>';
+        inOl = false;
+      }
+    };
+
+    const flushTable = () => {
+      if (!inTable || !tableRows.length) return;
+      const parseCells = (row) =>
+        row
+          .replace(/^\|/, '')
+          .replace(/\|$/, '')
+          .split('|')
+          .map((c) => c.trim());
+
+      const headerCells = parseCells(tableRows[0]);
+      const bodyStart =
+        tableRows.length > 1 && /^[\s|:\-]+$/.test(tableRows[1]) ? 2 : 1;
+
+      html += '<div class="theo-table-wrap"><table class="theo-table"><thead><tr>';
+      headerCells.forEach((h) => {
+        html += `<th>${formatInline(h)}</th>`;
+      });
+      html += '</tr></thead><tbody>';
+      for (let r = bodyStart; r < tableRows.length; r++) {
+        const cells = parseCells(tableRows[r]);
+        if (!cells.some((c) => c.length > 0)) continue;
+        html += '<tr>';
+        cells.forEach((c) => {
+          html += `<td>${formatInline(c)}</td>`;
+        });
+        html += '</tr>';
+      }
+      html += '</tbody></table></div>';
+      inTable = false;
+      tableRows = [];
+    };
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const trimmed = line.trim();
+
+      // Detecta linhas de tabela Markdown
+      if (trimmed.startsWith('|') && trimmed.includes('|') && trimmed.length > 2) {
+        flushLists();
+        inTable = true;
+        tableRows.push(trimmed);
+        continue;
+      } else if (inTable) {
+        flushTable();
+      }
+
+      if (!trimmed) {
+        flushLists();
+        continue;
+      }
+
+      if (/^---+$/.test(trimmed) || /^\*\*\*+$/.test(trimmed)) {
+        flushLists();
+        html += '<hr class="theo-hr">';
+        continue;
+      }
+
+      const hMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+      if (hMatch) {
+        flushLists();
+        const level = hMatch[1].length;
+        html += `<h${level + 1} class="theo-h theo-h${level}">${formatInline(hMatch[2])}</h${level + 1}>`;
+        continue;
+      }
+
+      if (trimmed.startsWith('&gt;')) {
+        flushLists();
+        html += `<blockquote class="theo-quote">${formatInline(trimmed.replace(/^&gt;\s?/, ''))}</blockquote>`;
+        continue;
+      }
+
+      const ulMatch = trimmed.match(/^[-*•]\s+(.+)$/);
+      if (ulMatch) {
+        if (inOl) {
+          html += '</ol>';
+          inOl = false;
+        }
+        if (!inUl) {
+          html += '<ul class="theo-list">';
+          inUl = true;
+        }
+        html += `<li>${formatInline(ulMatch[1])}</li>`;
+        continue;
+      }
+
+      const olMatch = trimmed.match(/^\d+[.)]\s+(.+)$/);
+      if (olMatch) {
+        if (inUl) {
+          html += '</ul>';
+          inUl = false;
+        }
+        if (!inOl) {
+          html += '<ol class="theo-list theo-ol">';
+          inOl = true;
+        }
+        html += `<li>${formatInline(olMatch[1])}</li>`;
+        continue;
+      }
+
+      flushLists();
+      html += `<p class="theo-p">${formatInline(trimmed)}</p>`;
+    }
+
+    flushLists();
+    flushTable();
+    return html;
+  }
+
+  function getOrCreateActiveTheologianSession() {
+    let sess = (state.theologian.sessions || []).find((s) => s.id === state.theologian.activeSessionId);
+    if (!sess) {
+      sess = {
+        id: uuid(),
+        title: 'Novo Estudo Teológico',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        messages: [],
+      };
+      state.theologian.sessions = [sess, ...(state.theologian.sessions || [])];
+      state.theologian.activeSessionId = sess.id;
+      saveTheologianSessions();
+    }
+    return sess;
+  }
+
+  async function sendTheologianMessage(rawPrompt, { autoSend = true } = {}) {
+    const question = String(rawPrompt || '').trim();
+    if (!question || state.theologian.isSending) return;
+
+    const apiKey = state.settings.geminiKey?.trim();
+    if (!apiKey) {
+      showToast('Configure sua Chave Gemini Pro para ativar o Teólogo IA Autodidata.', 'warning');
+      openGeminiConfigModal(() => {
+        if (state.tab === 'theologian') renderMain();
+      });
+      return;
+    }
+
+    const sess = getOrCreateActiveTheologianSession();
+    if (sess.messages.length === 0) {
+      sess.title = question.slice(0, 62) + (question.length > 62 ? '...' : '');
+    }
+
+    const userMsg = {
+      id: uuid(),
+      role: 'user',
+      text: question,
+      timestamp: new Date().toISOString(),
+    };
+    sess.messages.push(userMsg);
+    sess.updatedAt = new Date().toISOString();
+    state.theologian.draftInput = '';
+    state.theologian.isSending = true;
+
+    // 1. Consulta RAG na Memória Autodidata & Acervo de Sermões
+    const rag = retrieveRelevantKnowledge(question);
+    const totalContextItems = rag.cards.length + rag.sermons.length;
+    state.theologian.thinkingStatus =
+      totalContextItems > 0
+        ? `Consultando ${rag.cards.length} memória(s) autodidata(s) e ${rag.sermons.length} sermão(ões) do acervo • Redigindo exegese...`
+        : 'Analisando originais bíblicos (Hebraico/Grego), contexto histórico e referências cruzadas...';
+
+    saveTheologianSessions();
+    if (state.tab === 'theologian') renderMain();
+    scrollTheologianToBottom();
+
+    try {
+      const systemInstruction = buildTheologianSystemPrompt(rag);
+      const res = await callGeminiChatWithCascade(
+        sess.messages,
+        systemInstruction,
+        state.settings.geminiModel,
+        apiKey
+      );
+
+      if (res.success && res.text) {
+        const assistantMsg = {
+          id: uuid(),
+          role: 'assistant',
+          text: res.text,
+          model: res.usedModel,
+          memoryUsedCount: rag.cards.length,
+          sermonsUsedCount: rag.sermons.length,
+          learnedCardId: null,
+          feedback: null,
+          timestamp: new Date().toISOString(),
+        };
+        sess.messages.push(assistantMsg);
+        sess.updatedAt = new Date().toISOString();
+
+        state.aiMemory.totalQueries = (state.aiMemory.totalQueries || 0) + 1;
+        state.aiMemory.xp = (state.aiMemory.xp || 0) + 5;
+        saveAiMemory({ syncCloud: true });
+        saveTheologianSessions();
+
+        // Auto-aprendizado contínuo em segundo plano (sem travar a leitura do usuário)
+        if (state.aiMemory.autoLearn && res.text.length >= 220) {
+          distillAndStoreKnowledge(question, res.text, apiKey, { silent: true }).then((card) => {
+            if (card) {
+              assistantMsg.learnedCardId = card.id;
+              saveTheologianSessions();
+              if (state.tab === 'theologian' && !state.theologian.isSending) {
+                renderMain();
+              }
+            }
+          });
+        }
+      } else {
+        sess.messages.push({
+          id: uuid(),
+          role: 'assistant',
+          isError: true,
+          text: `⚠️ **Não foi possível concluir a consulta na Google AI.**\n\nMotivo técnico: \`${res.error || 'Falha de conectividade ou chave inválida'}\`\n\nVerifique sua chave de API clicando no botão **⚙ Motor IA** no topo ou tente novamente em instantes.`,
+          timestamp: new Date().toISOString(),
+        });
+        saveTheologianSessions();
+      }
+    } catch (err) {
+      sess.messages.push({
+        id: uuid(),
+        role: 'assistant',
+        isError: true,
+        text: `⚠️ **Erro inesperado na consulta:** \`${err.message || String(err)}\``,
+        timestamp: new Date().toISOString(),
+      });
+      saveTheologianSessions();
+    } finally {
+      state.theologian.isSending = false;
+      state.theologian.thinkingStatus = '';
+      if (state.tab === 'theologian') renderMain();
+      scrollTheologianToBottom();
+    }
+  }
+
+  function scrollTheologianToBottom() {
+    setTimeout(() => {
+      const feed = document.getElementById('theo-chat-feed');
+      if (feed) {
+        feed.scrollTop = feed.scrollHeight;
+      }
+    }, 40);
+  }
+
+  function openTheologianWithPrompt(promptText, { autoSubmit = true } = {}) {
+    state.theologian.showMemoryPanel = false;
+    state.theologian.showHistoryDrawer = false;
+    // Inicia novo estudo limpo para a pergunta enviada de outra tela
+    const freshSess = {
+      id: uuid(),
+      title: String(promptText || 'Novo Estudo').slice(0, 60),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      messages: [],
+    };
+    state.theologian.sessions = [freshSess, ...(state.theologian.sessions || [])];
+    state.theologian.activeSessionId = freshSess.id;
+    state.theologian.draftInput = autoSubmit ? '' : String(promptText || '');
+    saveTheologianSessions();
+    switchTab('theologian');
+    if (autoSubmit && promptText) {
+      setTimeout(() => sendTheologianMessage(promptText), 80);
+    }
+  }
+
+  async function convertStudyToSermon(question, studyAnswer) {
+    const apiKey = state.settings.geminiKey?.trim();
+    if (!apiKey || !navigator.onLine) {
+      showToast('Conecte sua chave Gemini Pro para converter este estudo em sermão completo.', 'warning');
+      return;
+    }
+    showToast('✨ Transformando estudo exegético em esboço de sermão completo...', 'info');
+    const prompt = `Você é um Doutor em Homilética. Converta o estudo teológico abaixo em um sermão expositivo completo com 5 pontos estruturados, preservando os termos originais (Hebraico/Grego), comparações e referências bíblicas estudadas.
+
+PERGUNTA ORIGINAL: "${String(question || '').slice(0, 500)}"
+ESTUDO TEOLÓGICO BASE:
+"${String(studyAnswer || '').slice(0, 3800)}"
+
+Retorne ESTRITAMENTE um JSON válido:
+{
+  "title": "Título homilético impactante",
+  "biblicalReference": "Referência(s) bíblica(s) principal(is)",
+  "sermonType": "Expositivo",
+  "introduction": "Introdução envolvente baseada no estudo",
+  "blocks": [
+    {"title": "1. ...", "biblicalReference": "...", "explanation": "...", "illustration": "...", "application": "..."},
+    {"title": "2. ...", "biblicalReference": "...", "explanation": "...", "illustration": "...", "application": "..."},
+    {"title": "3. ...", "biblicalReference": "...", "explanation": "...", "illustration": "...", "application": "..."},
+    {"title": "4. ...", "biblicalReference": "...", "explanation": "...", "illustration": "...", "application": "..."},
+    {"title": "5. ...", "biblicalReference": "...", "explanation": "...", "illustration": "...", "application": "..."}
+  ],
+  "conclusion": "Conclusão sintetizando os 5 pontos",
+  "appeal": "Apelo pastoral ardente"
+}`;
+    try {
+      const res = await callGeminiJsonWithCascade(prompt, state.settings.geminiModel, apiKey);
+      if (res.success && res.data && Array.isArray(res.data.blocks) && res.data.blocks.length > 0) {
+        const d = res.data;
+        const created = saveSermon({
+          id: uuid(),
+          userId: state.profile.id,
+          title: d.title || 'Sermão Exegético',
+          biblicalReference: d.biblicalReference || 'Escrituras Sagradas',
+          category: 'Expositivo',
+          sermonType: d.sermonType || 'Expositivo',
+          introduction: d.introduction || '',
+          blocks: d.blocks.map((b, idx) => ({
+            id: uuid(),
+            title: b.title || `${idx + 1}. Ponto`,
+            biblicalReference: b.biblicalReference || '',
+            explanation: b.explanation || '',
+            illustration: b.illustration || '',
+            application: b.application || '',
+            orderIndex: idx,
+          })),
+          conclusion: d.conclusion || '',
+          appeal: d.appeal || '',
+          status: 'ready',
+          estimatedDurationMinutes: 42,
+        });
+        state.aiMemory.totalSermonsInfluenced = (state.aiMemory.totalSermonsInfluenced || 0) + 1;
+        state.aiMemory.xp = (state.aiMemory.xp || 0) + 20;
+        saveAiMemory({ syncCloud: true });
+        showToast(`🎉 Sermão "${created.title}" criado a partir do estudo (+20 XP)!`, 'success');
+        openSermonEditor(created);
+      } else {
+        showToast(`Não foi possível converter automaticamente: ${res.error || 'tente novamente'}`, 'warning');
+      }
+    } catch (e) {
+      showToast(`Erro ao converter em sermão: ${e.message}`, 'error');
+    }
+  }
+
   async function generateOutlineWithAi(theme, ref, sermonType) {
     const cleanTheme = theme.trim() || 'Salmo 22 e a Crucificação de Jesus';
     const cleanRef = ref.trim() || 'Salmos 22 / Mateus 27:35-50';
@@ -1961,20 +2792,31 @@
     let chosenModel = sanitizeActiveGeminiModel();
     let lastApiError = '';
 
+    // Injeta aprendizados relevantes da Memória Autodidata no gerador de esboços
+    const rag = retrieveRelevantKnowledge(`${cleanTheme} ${cleanRef}`);
+    const ragSection = rag.cards.length
+      ? `\nMEMÓRIA TEOLÓGICA AUTODIDATA DO PASTOR (Incorpore e aprofunde estes insights previamente estudados):\n${rag.cards
+          .map((c) => `- ${c.title} (${(c.verses || []).join(', ')}): ${c.summary}`)
+          .join('\n')}\n`
+      : '';
+    const styleSection = (state.aiMemory?.learnedStyleRules || []).length
+      ? `\nPERFIL HERMENÊUTICO & REGRAS APRENDIDAS DO PASTOR:\n- Linha: ${state.aiMemory.hermeneuticProfile || HERMENEUTIC_PROFILES[0]}\n${state.aiMemory.learnedStyleRules.map((r) => `- ${r}`).join('\n')}\n`
+      : '';
+
     const prompt = `Você é um renomado Teólogo e Doutor em Homilética Bíblica Cristã (ortodoxa, bíblica e conservadora).
 Sua missão é construir um esboço homilético completo, bíblico e exegético, rigorosamente fiel ao texto sagrado fornecido:
 
 - TEMA CENTRAL: "${cleanTheme}"
 - TEXTO BÍBLICO BASE: "${cleanRef}"
 - TIPO HOMILÉTICO: "${cleanType}"
-
+${styleSection}${ragSection}
 DIRETRIZES DE EXEGESE E HOMILÉTICA OBRIGATÓRIAS:
 1. FIDELIDADE TEXTUAL TOTAL: Todos os 5 pontos, explicações, ilustrações e aplicações devem brotar DIRETAMENTE do texto bíblico "${cleanRef}" e do tema "${cleanTheme}". Se o texto for uma parábola (ex: Mateus 25 talentos), aborde especificamente seus personagens, ações, ensinamentos e advertências. Não use generalismos padronizados.
 2. ESTRUTURA: Forneça exatamente 5 divisões lógicas, sequenciais e progressivas que esgotem a passagem com profunda riqueza bíblica.
 3. CADA PONTO DEVE CONTER:
    - title: Título homilético marcante numerado (ex: "1. A Soberana Concessão de Talentos e Recursos").
    - biblicalReference: Os versículos específicos da passagem que sustentam este ponto.
-   - explanation: Exegese bíblica rica do texto, explicando o sentido histórico-gramatical, contexto original e verdade doutrinária.
+   - explanation: Exegese bíblica rica do texto, explicando o sentido histórico-gramatical, termos originais (Hebraico/Grego quando aplicável) e verdade doutrinária.
    - illustration: Uma ilustração vívida, contemporânea ou histórica, altamente conectada com o ponto.
    - application: Aplicação prática, desafiadora e pastoral para a vida cristã diária.
 4. INTRODUÇÃO E CONCLUSÃO: Introdução envolvente com gancho contextual da passagem; Conclusão que sintetize e recapitule os 5 pontos; Apelo pastoral ministerial ardente.
@@ -2003,6 +2845,9 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
       const cascadeRes = await callGeminiJsonWithCascade(prompt, chosenModel, apiKey);
       if (cascadeRes.success && cascadeRes.data && Array.isArray(cascadeRes.data.blocks) && cascadeRes.data.blocks.length >= 3) {
         const parsed = cascadeRes.data;
+        state.aiMemory.totalSermonsInfluenced = (state.aiMemory.totalSermonsInfluenced || 0) + 1;
+        state.aiMemory.xp = (state.aiMemory.xp || 0) + 10;
+        saveAiMemory({ syncCloud: true });
         return {
           title: parsed.title || cleanTheme,
           biblicalReference: parsed.biblicalReference || cleanRef,
@@ -2707,6 +3552,14 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
         </div>
       </div>
 
+      <div class="theo-modal-banner">
+        <div style="min-width:0;flex:1;">
+          <div style="font-size:13px;font-weight:800;color:var(--gold);">🧠 Add-on: Teólogo IA Autodidata (Nível ${getAiEvolutionStage().level})</div>
+          <div style="font-size:12px;color:var(--text-muted);line-height:1.35;">Chat teológico livre no padrão Gemini com Hebraico/Grego, tabelas comparativas, referências e memória que evolui a cada estudo.</div>
+        </div>
+        <button class="btn btn-xs btn-gold" id="ai-open-theologian-btn" style="white-space:nowrap;">Abrir Chat IA →</button>
+      </div>
+
       <div class="segmented">
         <button class="seg-btn ${state.ai.activeTab === 'outline' ? 'active' : ''}" data-ai-tab="outline">Esboço (5 Pontos)</button>
         <button class="seg-btn ${state.ai.activeTab === 'illustrations' ? 'active' : ''}" data-ai-tab="illustrations">Ilustrações</button>
@@ -2817,6 +3670,13 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
       (sheet) => {
         sheet.querySelectorAll('[data-close-modal]').forEach((b) => (b.onclick = closeModal));
         sheet.querySelector('#ai-config-btn').onclick = () => openGeminiConfigModal(() => openAiModal(onApplyToEditor));
+        const openTheoBtn = sheet.querySelector('#ai-open-theologian-btn');
+        if (openTheoBtn) {
+          openTheoBtn.onclick = () => {
+            closeModal();
+            switchTab('theologian');
+          };
+        }
         const fixKeyBtn = sheet.querySelector('#ai-fix-key-btn');
         if (fixKeyBtn) {
           fixKeyBtn.onclick = () => openGeminiConfigModal(() => openAiModal(onApplyToEditor));
@@ -3160,12 +4020,13 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
   // RENDERIZAÇÃO DAS TELAS
   // =========================================================================
   const NAV_ITEMS = [
-    { id: 'dashboard', icon: '📊', label: 'Dashboard' },
-    { id: 'library', icon: '📚', label: 'Meus Sermões' },
-    { id: 'bible', icon: '📖', label: 'Bíblia' },
-    { id: 'templates', icon: '✨', label: 'Modelos' },
-    { id: 'profile', icon: '👤', label: 'Perfil' },
-    { id: 'settings', icon: '⚙️', label: 'Configurações' },
+    { id: 'dashboard', icon: '📊', label: 'Dashboard', mobileLabel: 'Início' },
+    { id: 'library', icon: '📚', label: 'Meus Sermões', mobileLabel: 'Sermões' },
+    { id: 'bible', icon: '📖', label: 'Bíblia', mobileLabel: 'Bíblia' },
+    { id: 'theologian', icon: '🧠', label: 'Teólogo IA', mobileLabel: 'IA Pro' },
+    { id: 'templates', icon: '✨', label: 'Modelos', mobileLabel: 'Modelos' },
+    { id: 'profile', icon: '👤', label: 'Perfil', mobileLabel: 'Perfil' },
+    { id: 'settings', icon: '⚙️', label: 'Configurações', mobileLabel: 'Config.' },
   ];
 
   function closeSidebarUserMenu() {
@@ -3182,6 +4043,7 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
       <button class="sidebar-nav-btn ${state.tab === n.id ? 'active' : ''}" data-nav="${n.id}">
         <span>${n.icon}</span>
         <span>${n.label}</span>
+        ${n.id === 'theologian' ? `<span class="nav-evo-pill">Nv.${getAiEvolutionStage().level}</span>` : ''}
       </button>
     `).join('');
     sNav.querySelectorAll('[data-nav]').forEach((b) => {
@@ -3196,7 +4058,7 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
     bNav.innerHTML = NAV_ITEMS.map((n) => `
       <button class="bottom-nav-btn ${state.tab === n.id ? 'active' : ''}" data-nav="${n.id}">
         <span class="nav-ico">${n.icon}</span>
-        <span>${n.id === 'settings' ? 'Config.' : n.label}</span>
+        <span>${n.mobileLabel || n.label}</span>
       </button>
     `).join('');
     bNav.querySelectorAll('[data-nav]').forEach((b) => {
@@ -3501,7 +4363,8 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
       </div>
       <div class="quick-actions">
         <button class="btn btn-primary" id="qa-new">＋ Novo Sermão</button>
-        <button class="btn btn-purple" id="qa-ai">✨ Gerar com Gemini Pro</button>
+        <button class="btn btn-purple" id="qa-theologian">🧠 Teólogo IA Autodidata</button>
+        <button class="btn btn-outline" id="qa-ai">✨ Gerar Esboço Rápido</button>
         <button class="btn btn-gold" id="qa-pulpit">🎤 Modo Púlpito</button>
         <button class="btn btn-emerald" id="qa-tpl">📁 Modelos (150)</button>
       </div>
@@ -3533,6 +4396,7 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
     };
 
     root.querySelector('#qa-new').onclick = createNewSermonAndOpen;
+    root.querySelector('#qa-theologian').onclick = () => switchTab('theologian');
     root.querySelector('#qa-ai').onclick = () => openAiModal();
     root.querySelector('#qa-pulpit').onclick = () => {
       if (state.allSermons.length) openPulpitMode(state.allSermons[0]);
@@ -4462,6 +5326,7 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
           </div>
           <p style="font-size:16px;line-height:1.55;margin:0 0 16px;">"${esc(verseObj.text)}"</p>
           <div style="display:flex;flex-direction:column;gap:8px;">
+            <button class="btn btn-purple" id="va-theologian">🧠 Estudar Exegese Profunda com Teólogo IA</button>
             <button class="btn btn-gold" id="va-speak">🔊 Ouvir a partir deste versículo</button>
             <button class="btn btn-primary" id="va-insert">＋ Inserir em Novo Sermão / Esboço</button>
             <button class="btn btn-whatsapp" id="va-wa">💬 Enviar no WhatsApp</button>
@@ -4470,6 +5335,13 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
           `,
           (sheet) => {
             sheet.querySelectorAll('[data-close-modal]').forEach((b) => (b.onclick = closeModal));
+            sheet.querySelector('#va-theologian').onclick = () => {
+              closeModal();
+              openTheologianWithPrompt(
+                `Faça uma exegese teológica profunda de ${verseObj.reference} (${ver}): "${verseObj.text}". Traga os termos originais em Hebraico/Grego com códigos Strong, contexto histórico-gramatical, referências bíblicas cruzadas e aplicação pastoral para o púlpito.`,
+                { autoSubmit: true }
+              );
+            };
             sheet.querySelector('#va-speak').onclick = () => {
               closeModal();
               startBibleSpeech(verses.filter((v) => v.verse >= vNum));
@@ -6079,12 +6951,641 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
     );
   }
 
+  // =========================================================================
+  // TELA DEDICADA: TEÓLOGO IA AUTODIDATA (CHAT EXEGÉTICO + CÉREBRO EVOLUTIVO)
+  // =========================================================================
+  function absorbSermonsIntoAiMemory() {
+    const sermons = state.allSermons || [];
+    if (!sermons.length) {
+      showToast('Nenhum sermão encontrado no acervo para absorver.', 'info');
+      return;
+    }
+    const existingTitles = new Set((state.aiMemory.knowledgeCards || []).map((c) => normalizeForRag(c.title)));
+    let added = 0;
+    sermons.slice(0, 25).forEach((s) => {
+      const cardTitle = `Acervo: ${s.title}`.slice(0, 82);
+      if (existingTitles.has(normalizeForRag(cardTitle))) return;
+      const summaryParts = [];
+      if (s.introduction) summaryParts.push(s.introduction.slice(0, 140));
+      if (Array.isArray(s.blocks) && s.blocks.length) {
+        summaryParts.push('Pontos: ' + s.blocks.slice(0, 3).map((b) => b.title).join('; '));
+      }
+      const card = {
+        id: uuid(),
+        title: cardTitle,
+        summary: summaryParts.join(' • ').slice(0, 280) || `Sermão expositivo sobre ${s.biblicalReference || s.title}.`,
+        verses: s.biblicalReference ? [s.biblicalReference] : [],
+        originalTerms: [],
+        tags: [s.category || 'Sermão', s.sermonType || 'Expositivo'].filter(Boolean),
+        createdAt: new Date().toISOString(),
+        hits: 0,
+        sourceQuestion: `Absorvido do sermão "${s.title}"`,
+      };
+      state.aiMemory.knowledgeCards = [card, ...(state.aiMemory.knowledgeCards || [])].slice(0, 120);
+      existingTitles.add(normalizeForRag(cardTitle));
+      added++;
+    });
+
+    if (added > 0) {
+      state.aiMemory.xp = (state.aiMemory.xp || 0) + added * 8;
+      saveAiMemory({ syncCloud: true });
+      renderChrome();
+      renderMain();
+      showToast(`🧬 Cérebro IA absorveu ${added} sermão(ões) do seu acervo (+${added * 8} XP)!`, 'success');
+    } else {
+      showToast('✓ Todo o seu acervo atual de sermões já foi absorvido pela Memória Autodidata.', 'info');
+    }
+  }
+
+  function renderTheologian(root) {
+    const sess = getOrCreateActiveTheologianSession();
+    const mem = state.aiMemory || DEFAULT_AI_MEMORY;
+    const stage = getAiEvolutionStage(mem.xp);
+    const activeModel = sanitizeActiveGeminiModel();
+    const hasKey = Boolean(state.settings.geminiKey?.trim());
+    const cards = Array.isArray(mem.knowledgeCards) ? mem.knowledgeCards : [];
+    const sessions = Array.isArray(state.theologian.sessions) ? state.theologian.sessions : [];
+
+    const filteredCards = cards.filter((c) => {
+      const q = (state.theologian.memorySearch || '').trim();
+      if (!q) return true;
+      const hay = normalizeForRag(`${c.title} ${c.summary} ${(c.verses || []).join(' ')} ${(c.originalTerms || []).join(' ')} ${(c.tags || []).join(' ')}`);
+      return hay.includes(normalizeForRag(q));
+    });
+
+    const STARTER_PROMPTS = [
+      {
+        icon: '⚔️',
+        badge: 'Comparação Exegética',
+        title: '"Ao redor" (Sl 34:7) vs "Em derredor" (1 Pe 5:8)',
+        prompt:
+          'Se derredor é o mesmo que redor, me ajude em um entendimento: em 1 Pedro 5:8 ("o diabo, vosso adversário, anda em derredor, bramando como leão") comparado com Salmos 34:7 ("O anjo do Senhor acampa-se ao redor dos que o temem, e os livra"), há diferença real entre redor e derredor nesse contexto nos originais (Hebraico, Septuaginta e Grego)? Se sim, me traga referências, tabela comparativa e aplicação pastoral.',
+      },
+      {
+        icon: '📜',
+        badge: 'Originais Bíblicos',
+        title: 'Nuances do Grego em João 21:15-17 (Agapaō vs Phileō)',
+        prompt:
+          'Faça uma análise exegética profunda do diálogo entre Jesus e Pedro em João 21:15-17. Qual o peso real da alternância entre agapaō (ἀγαπάω) e phileō (φιλέω), e entre boskō e poimainō? Traga os códigos Strong, visões dos comentaristas clássicos, referências cruzadas e aplicação para liderança ministerial.',
+      },
+      {
+        icon: '🔥',
+        badge: 'Teologia Bíblica',
+        title: 'Conexão Messiânica entre Salmo 22 e Isaías 53',
+        prompt:
+          'Como o Salmo 22 e Isaías 53 se complementam profeticamente na teologia da expiação substitutiva de Cristo? Traga paralelos textuais em tabela comparativa, termos hebraicos-chave, citações no Novo Testamento e uma síntese pronta para pregação expositiva.',
+      },
+      {
+        icon: '🏛️',
+        badge: 'Hermenêutica Aplicada',
+        title: 'Como interpretar e pregar Parábolas sem alegorismo',
+        prompt:
+          'Aja como um doutor em hermenêutica e homilética: quais são os princípios seguros para interpretar e pregar parábolas de Jesus (como a Parábola dos Talentos em Mateus 25 e o Filho Pródigo em Lucas 15) evitando alegorizações forçadas? Traga exemplos práticos e referências bíblicas.',
+      },
+    ];
+
+    root.innerHTML = `
+      <div class="theo-workspace">
+        <!-- Cabeçalho Cognitivo do Teólogo IA -->
+        <div class="theo-header">
+          <div class="theo-header-top">
+            <div class="theo-brand">
+              <div class="theo-brain-orb">${stage.icon}</div>
+              <div style="min-width:0;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <h1 class="theo-title">Teólogo IA Autodidata</h1>
+                  <span class="theo-level-badge">Nível ${stage.level} • ${esc(stage.name)}</span>
+                </div>
+                <div class="theo-evo-sub">
+                  <span>🧬 ${cards.length} memória(s)</span>
+                  <span>•</span>
+                  <span>⚡ ${stage.xp} XP${stage.next ? ` / ${stage.next.minXp} XP` : ' (Máx)'}</span>
+                  <span>•</span>
+                  <span class="theo-model-link" id="theo-config-model-btn" title="Alterar Chave ou Modelo Gemini">
+                    ${hasKey ? `✨ ${esc(activeModel)}` : '⚠️ Configurar Chave Gemini'}
+                  </span>
+                </div>
+                <div class="theo-xp-track" title="Evolução Cognitiva Autodidata: ${stage.pct}%">
+                  <div class="theo-xp-fill" style="width:${stage.pct}%;"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="theo-header-actions">
+              <select id="theo-depth-sel" class="select-field theo-depth-select" title="Profundidade das respostas teológicas">
+                <option value="objetivo" ${mem.depthMode === 'objetivo' ? 'selected' : ''}>🎯 Objetivo</option>
+                <option value="profundo" ${(mem.depthMode || 'profundo') === 'profundo' ? 'selected' : ''}>🔥 Profundo</option>
+                <option value="academico" ${mem.depthMode === 'academico' ? 'selected' : ''}>🎓 Acadêmico</option>
+              </select>
+              <button class="btn btn-xs btn-primary" id="theo-new-chat-btn" title="Iniciar novo estudo teológico">＋ Novo</button>
+              <button class="btn btn-xs ${state.theologian.showHistoryDrawer ? 'btn-gold' : 'btn-outline'}" id="theo-history-btn" title="Histórico de estudos">
+                🕘 Histórico (${sessions.length})
+              </button>
+              <button class="btn btn-xs ${state.theologian.showMemoryPanel ? 'btn-purple' : 'btn-outline'}" id="theo-memory-btn" title="Gerenciar Memória Autodidata e Regras Aprendidas">
+                🧬 Cérebro (${cards.length})
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Drawer de Histórico de Conversas -->
+        ${state.theologian.showHistoryDrawer ? `
+          <div class="theo-panel theo-history-panel">
+            <div class="theo-panel-head">
+              <strong>🕘 Histórico de Estudos Teológicos (${sessions.length})</strong>
+              <button class="icon-btn-ghost" id="theo-close-history">✕</button>
+            </div>
+            <div class="theo-history-list">
+              ${sessions.map((s) => `
+                <div class="theo-history-item ${s.id === sess.id ? 'active' : ''}" data-open-session="${esc(s.id)}">
+                  <div style="min-width:0;flex:1;">
+                    <div class="theo-history-title">${esc(s.title || 'Estudo Teológico')}</div>
+                    <div class="theo-history-meta">${(s.messages || []).length} mensagens • ${new Date(s.updatedAt || s.createdAt).toLocaleDateString('pt-BR')}</div>
+                  </div>
+                  <button class="icon-btn-ghost" data-del-session="${esc(s.id)}" title="Excluir estudo" style="color:var(--danger);">🗑️</button>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- Painel de Cérebro Autodidata & Memória Evolutiva -->
+        ${state.theologian.showMemoryPanel ? `
+          <div class="theo-panel theo-memory-panel">
+            <div class="theo-panel-head">
+              <div>
+                <strong style="font-size:15px;">🧬 Cérebro Homilético Autodidata • Evolução Contínua</strong>
+                <div style="font-size:12px;color:var(--text-muted);">Cada estudo consolidado é indexado localmente e na nuvem Supabase, enriquecendo automaticamente futuras consultas e sermões.</div>
+              </div>
+              <button class="icon-btn-ghost" id="theo-close-memory">✕</button>
+            </div>
+
+            <div class="theo-mem-kpis">
+              <div class="theo-mem-kpi">
+                <div class="theo-mem-kpi-val">${cards.length}</div>
+                <div class="theo-mem-kpi-lbl">Memórias Consolidadas</div>
+              </div>
+              <div class="theo-mem-kpi">
+                <div class="theo-mem-kpi-val">${mem.totalQueries || 0}</div>
+                <div class="theo-mem-kpi-lbl">Consultas Realizadas</div>
+              </div>
+              <div class="theo-mem-kpi">
+                <div class="theo-mem-kpi-val">${mem.totalSermonsInfluenced || 0}</div>
+                <div class="theo-mem-kpi-lbl">Sermões Enriquecidos</div>
+              </div>
+              <div class="theo-mem-kpi">
+                <div class="theo-mem-kpi-val">${(mem.learnedStyleRules || []).length}</div>
+                <div class="theo-mem-kpi-lbl">Regras Aprendidas</div>
+              </div>
+            </div>
+
+            <div class="theo-mem-grid">
+              <div class="theo-mem-box">
+                <label class="editor-section-label">Linha Hermenêutica do Pastor</label>
+                <select id="theo-hermeneutic-sel" class="select-field" style="margin-bottom:10px;">
+                  ${HERMENEUTIC_PROFILES.map((hp) => `<option value="${esc(hp)}" ${mem.hermeneuticProfile === hp ? 'selected' : ''}>${esc(hp)}</option>`).join('')}
+                </select>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);">
+                  <div>
+                    <div style="font-size:13px;font-weight:700;">Auto-Aprendizado Contínuo</div>
+                    <div style="font-size:11.5px;color:var(--text-muted);">Extrai e memoriza automaticamente exegeses relevantes após cada estudo.</div>
+                  </div>
+                  <button class="btn btn-xs ${mem.autoLearn !== false ? 'btn-emerald' : 'btn-outline'}" id="theo-toggle-autolearn">
+                    ${mem.autoLearn !== false ? '✓ Ativo' : 'Pausado'}
+                  </button>
+                </div>
+                <button class="btn btn-xs btn-gold btn-block" id="theo-absorb-sermons-btn" style="margin-top:10px;">
+                  🔄 Absorver Meu Acervo de Sermões (${state.allSermons.length})
+                </button>
+              </div>
+
+              <div class="theo-mem-box">
+                <label class="editor-section-label">Ensinar Diretriz Permanente ao Teólogo IA</label>
+                <div style="display:flex;gap:6px;margin-bottom:10px;">
+                  <input id="theo-new-rule-inp" class="input-field" placeholder="Ex: Sempre comparar ARC e NVI nas respostas..." style="font-size:13px;">
+                  <button class="btn btn-xs btn-purple" id="theo-add-rule-btn" style="white-space:nowrap;">＋ Ensinar</button>
+                </div>
+                <div class="theo-rules-list">
+                  ${(mem.learnedStyleRules || []).map((r, idx) => `
+                    <div class="theo-rule-chip">
+                      <span>✓ ${esc(r)}</span>
+                      <button class="icon-btn-ghost" data-del-rule="${idx}" title="Remover regra" style="font-size:12px;padding:2px 6px;">✕</button>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+
+            <div style="margin-top:12px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+                <strong style="font-size:13.5px;">📚 Base de Conhecimento Adquirido (${filteredCards.length})</strong>
+                <input id="theo-mem-search" class="input-field" placeholder="Filtrar memórias por versículo, termo ou tema..." value="${esc(state.theologian.memorySearch || '')}" style="max-width:290px;padding:6px 10px;font-size:12.5px;">
+              </div>
+              ${filteredCards.length === 0 ? `
+                <div style="padding:16px;text-align:center;color:var(--text-muted);font-size:13px;background:var(--surface-2);border-radius:10px;">
+                  ${cards.length === 0 ? 'Sua Memória Autodidata ainda está pronta para o primeiro aprendizado. Faça uma pergunta teológica ou clique em "Absorver Meu Acervo de Sermões"!' : 'Nenhuma memória encontrada para este filtro.'}
+                </div>
+              ` : `
+                <div class="theo-cards-grid">
+                  ${filteredCards.slice(0, 24).map((c) => `
+                    <div class="theo-kcard">
+                      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;">
+                        <strong style="font-size:13.5px;color:var(--gold);line-height:1.3;">${esc(c.title)}</strong>
+                        <button class="icon-btn-ghost" data-del-kcard="${esc(c.id)}" title="Remover da memória" style="color:var(--danger);font-size:12px;padding:2px 5px;">🗑️</button>
+                      </div>
+                      <p style="font-size:12.5px;color:var(--text-muted);margin:6px 0 8px;line-height:1.45;">${esc(c.summary)}</p>
+                      <div class="tags-row" style="margin-bottom:8px;">
+                        ${(c.verses || []).slice(0, 3).map((v) => `<span class="tag tag-blue" style="font-size:11px;">📖 ${esc(v)}</span>`).join('')}
+                        ${(c.originalTerms || []).slice(0, 2).map((t) => `<span class="tag tag-gold" style="font-size:11px;">📜 ${esc(t)}</span>`).join('')}
+                      </div>
+                      <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--text-muted);">
+                        <span>🧠 ${c.hits || 0}x consultado</span>
+                        <button class="btn btn-xs btn-outline" data-ask-kcard="${esc(c.id)}" style="padding:3px 8px;min-height:24px;font-size:11px;">💬 Aprofundar</button>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              `}
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- Área Principal de Conversa Teológica -->
+        <div id="theo-chat-feed" class="theo-chat-feed">
+          ${sess.messages.length === 0 ? `
+            <div class="theo-welcome">
+              <div class="theo-welcome-badge">✨ INTELIGÊNCIA TEOLÓGICA & EXEGÉTICA NO PADRÃO GEMINI</div>
+              <h2 class="theo-welcome-title">O que vamos aprofundar nas Escrituras hoje, ${esc(state.profile.fullName.split(' ').slice(0, 2).join(' '))}?</h2>
+              <p class="theo-welcome-desc">
+                Faça perguntas livres, compare versículos e traduções, investigue termos no Hebraico e Grego com códigos Strong e peça sínteses homiléticas.
+                Cada estudo alimenta automaticamente a <strong>Memória Autodidata</strong> do seu ministério.
+              </p>
+
+              <div class="theo-starters-grid">
+                ${STARTER_PROMPTS.map((st, idx) => `
+                  <button class="theo-starter-card" data-starter-idx="${idx}">
+                    <div class="theo-starter-head">
+                      <span class="theo-starter-ico">${st.icon}</span>
+                      <span class="theo-starter-badge">${esc(st.badge)}</span>
+                    </div>
+                    <div class="theo-starter-title">${esc(st.title)}</div>
+                    <div class="theo-starter-hint">Clique para iniciar estudo completo →</div>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          ` : `
+            <div class="theo-messages-col">
+              ${sess.messages.map((m, idx) => {
+                if (m.role === 'user') {
+                  return `
+                    <div class="theo-msg theo-msg-user">
+                      <div class="theo-msg-user-bubble">${esc(m.text).replace(/\n/g, '<br>')}</div>
+                    </div>
+                  `;
+                }
+                const prevUserMsg = idx > 0 ? sess.messages[idx - 1]?.text || '' : '';
+                return `
+                  <article class="theo-msg theo-msg-assistant ${m.isError ? 'is-error' : ''}">
+                    <div class="theo-assistant-head">
+                      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                        <span class="theo-ai-avatar">🧠</span>
+                        <strong style="font-size:13.5px;">Teólogo IA Autodidata</strong>
+                        ${m.model ? `<span class="tag tag-blue" style="font-size:11px;">✨ ${esc(m.model)}</span>` : ''}
+                        ${(m.memoryUsedCount || 0) > 0 ? `<span class="tag tag-gold" style="font-size:11px;">🧬 ${m.memoryUsedCount} memória(s) usada(s)</span>` : ''}
+                        ${(m.sermonsUsedCount || 0) > 0 ? `<span class="tag tag-green" style="font-size:11px;">📚 ${m.sermonsUsedCount} sermão(ões)</span>` : ''}
+                        ${m.learnedCardId ? `<span class="tag tag-green" style="font-size:11px;">✓ Aprendido</span>` : ''}
+                      </div>
+                    </div>
+                    <div class="theo-markdown-body">
+                      ${renderTheologyMarkdown(m.text)}
+                    </div>
+                    ${!m.isError ? `
+                      <div class="theo-msg-actions">
+                        <button class="btn btn-xs ${m.feedback === 'up' ? 'btn-emerald' : 'btn-outline'}" data-msg-up="${esc(m.id)}" title="Reforçar este padrão de qualidade no aprendizado da IA">
+                          ${m.feedback === 'up' ? '✓ Aprovado (+10 XP)' : '👍 Excelente'}
+                        </button>
+                        <button class="btn btn-xs btn-outline" data-msg-deeper="${esc(m.id)}" title="Pedir aprofundamento em Hebraico/Grego e comentaristas">
+                          🔬 Aprofundar Originais
+                        </button>
+                        <button class="btn btn-xs btn-gold" data-msg-sermon="${esc(m.id)}" title="Converter este estudo teológico em um sermão de 5 pontos no Editor">
+                          📝 Virar Sermão
+                        </button>
+                        ${!m.learnedCardId ? `
+                          <button class="btn btn-xs btn-purple" data-msg-learn="${esc(m.id)}" title="Consolidar na Memória Autodidata agora">
+                            🧠 Memorizar
+                          </button>
+                        ` : ''}
+                        <button class="btn btn-xs btn-outline" data-msg-copy="${esc(m.id)}" title="Copiar estudo completo">
+                          📋 Copiar
+                        </button>
+                      </div>
+                    ` : ''}
+                  </article>
+                `;
+              }).join('')}
+
+              ${state.theologian.isSending ? `
+                <div class="theo-thinking-card">
+                  <div class="spinner" style="width:24px;height:24px;border-width:3px;flex-shrink:0;"></div>
+                  <div>
+                    <div style="font-weight:800;font-size:13.5px;color:var(--gold);">Teólogo IA elaborando resposta exegética profunda...</div>
+                    <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">${esc(state.theologian.thinkingStatus || 'Consultando originais, referências cruzadas e Memória Autodidata...')}</div>
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+          `}
+        </div>
+
+        <!-- Barra de Composição (Estilo Gemini Executivo) -->
+        <div class="theo-composer-wrap">
+          <div class="theo-quick-pills">
+            <button class="chip" data-append-hint="Compare os textos nos originais (Hebraico/Grego) e apresente uma tabela comparativa: ">⚔️ Comparar Versículos</button>
+            <button class="chip" data-append-hint="Analise as palavras originais no Hebraico/Grego com códigos Strong e nuances de tradução em: ">📜 Hebraico & Grego</button>
+            <button class="chip" data-append-hint="Traga referências bíblicas cruzadas verificáveis e contexto histórico-cultural de: ">🔗 Referências Cruzadas</button>
+            <button class="chip" data-append-hint="Aja como um teólogo experiente e com conhecimento vasto para me explicar: ">🏛️ Modo Teólogo Sênior</button>
+          </div>
+          <div class="theo-composer-box">
+            <textarea
+              id="theo-input"
+              class="theo-textarea"
+              rows="2"
+              placeholder="Pergunte qualquer tema bíblico, compare versículos ou peça uma exegese profunda (ex: diferença entre 'ao redor' em Sl 34:7 e 'em derredor' em 1 Pe 5:8)..."
+              ${state.theologian.isSending ? 'disabled' : ''}
+            >${esc(state.theologian.draftInput || '')}</textarea>
+            <button id="theo-send-btn" class="btn btn-purple theo-send-btn" ${state.theologian.isSending ? 'disabled' : ''}>
+              ${state.theologian.isSending ? '⏳' : 'Enviar ➤'}
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    // ---- EVENTOS DA TELA TEÓLOGO IA ----
+    const inputEl = root.querySelector('#theo-input');
+    if (inputEl) {
+      inputEl.oninput = () => {
+        state.theologian.draftInput = inputEl.value;
+        inputEl.style.height = 'auto';
+        inputEl.style.height = Math.min(180, Math.max(52, inputEl.scrollHeight)) + 'px';
+      };
+      inputEl.onkeydown = (e) => {
+        if (e.key === 'Enter' && !e.shiftKey && window.innerWidth >= 768) {
+          e.preventDefault();
+          sendTheologianMessage(inputEl.value);
+        }
+      };
+    }
+
+    const sendBtn = root.querySelector('#theo-send-btn');
+    if (sendBtn) {
+      sendBtn.onclick = () => sendTheologianMessage(inputEl ? inputEl.value : state.theologian.draftInput);
+    }
+
+    root.querySelector('#theo-config-model-btn').onclick = () => {
+      openGeminiConfigModal(() => {
+        if (state.tab === 'theologian') renderMain();
+      });
+    };
+
+    root.querySelector('#theo-depth-sel').onchange = (e) => {
+      state.aiMemory.depthMode = e.target.value;
+      saveAiMemory({ syncCloud: true });
+      showToast(`Modo de profundidade alterado para: ${e.target.options[e.target.selectedIndex].text}`, 'success');
+    };
+
+    root.querySelector('#theo-new-chat-btn').onclick = () => {
+      const fresh = {
+        id: uuid(),
+        title: 'Novo Estudo Teológico',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        messages: [],
+      };
+      state.theologian.sessions = [fresh, ...(state.theologian.sessions || [])];
+      state.theologian.activeSessionId = fresh.id;
+      state.theologian.showHistoryDrawer = false;
+      state.theologian.showMemoryPanel = false;
+      saveTheologianSessions();
+      renderMain();
+    };
+
+    root.querySelector('#theo-history-btn').onclick = () => {
+      state.theologian.showHistoryDrawer = !state.theologian.showHistoryDrawer;
+      if (state.theologian.showHistoryDrawer) state.theologian.showMemoryPanel = false;
+      renderMain();
+    };
+
+    root.querySelector('#theo-memory-btn').onclick = () => {
+      state.theologian.showMemoryPanel = !state.theologian.showMemoryPanel;
+      if (state.theologian.showMemoryPanel) state.theologian.showHistoryDrawer = false;
+      renderMain();
+    };
+
+    const closeHist = root.querySelector('#theo-close-history');
+    if (closeHist) closeHist.onclick = () => { state.theologian.showHistoryDrawer = false; renderMain(); };
+
+    const closeMem = root.querySelector('#theo-close-memory');
+    if (closeMem) closeMem.onclick = () => { state.theologian.showMemoryPanel = false; renderMain(); };
+
+    // Eventos do Histórico
+    root.querySelectorAll('[data-open-session]').forEach((el) => {
+      el.onclick = () => {
+        state.theologian.activeSessionId = el.dataset.openSession;
+        state.theologian.showHistoryDrawer = false;
+        renderMain();
+        scrollTheologianToBottom();
+      };
+    });
+    root.querySelectorAll('[data-del-session]').forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const delId = btn.dataset.delSession;
+        state.theologian.sessions = state.theologian.sessions.filter((s) => s.id !== delId);
+        if (state.theologian.activeSessionId === delId) {
+          state.theologian.activeSessionId = state.theologian.sessions[0]?.id || null;
+        }
+        saveTheologianSessions();
+        renderMain();
+      };
+    });
+
+    // Eventos do Painel de Cérebro Autodidata
+    const hermSel = root.querySelector('#theo-hermeneutic-sel');
+    if (hermSel) {
+      hermSel.onchange = (e) => {
+        state.aiMemory.hermeneuticProfile = e.target.value;
+        saveAiMemory({ syncCloud: true });
+        showToast('Perfil hermenêutico atualizado no Cérebro IA!', 'success');
+      };
+    }
+
+    const autoLearnBtn = root.querySelector('#theo-toggle-autolearn');
+    if (autoLearnBtn) {
+      autoLearnBtn.onclick = () => {
+        state.aiMemory.autoLearn = state.aiMemory.autoLearn === false ? true : false;
+        saveAiMemory({ syncCloud: true });
+        renderMain();
+        showToast(
+          state.aiMemory.autoLearn
+            ? '🧬 Auto-aprendizado contínuo ATIVADO!'
+            : 'Auto-aprendizado automático pausado (você ainda pode memorizar manualmente).',
+          'info'
+        );
+      };
+    }
+
+    const absorbBtn = root.querySelector('#theo-absorb-sermons-btn');
+    if (absorbBtn) absorbBtn.onclick = absorbSermonsIntoAiMemory;
+
+    const addRuleBtn = root.querySelector('#theo-add-rule-btn');
+    const newRuleInp = root.querySelector('#theo-new-rule-inp');
+    if (addRuleBtn && newRuleInp) {
+      const doAddRule = () => {
+        const val = newRuleInp.value.trim();
+        if (!val) return;
+        state.aiMemory.learnedStyleRules = [val, ...(state.aiMemory.learnedStyleRules || [])].slice(0, 20);
+        state.aiMemory.xp = (state.aiMemory.xp || 0) + 10;
+        saveAiMemory({ syncCloud: true });
+        renderChrome();
+        renderMain();
+        showToast('🧠 Nova diretriz ensinada ao Teólogo IA (+10 XP)!', 'success');
+      };
+      addRuleBtn.onclick = doAddRule;
+      newRuleInp.onkeydown = (e) => { if (e.key === 'Enter') doAddRule(); };
+    }
+
+    root.querySelectorAll('[data-del-rule]').forEach((btn) => {
+      btn.onclick = () => {
+        const idx = Number(btn.dataset.delRule);
+        state.aiMemory.learnedStyleRules.splice(idx, 1);
+        saveAiMemory({ syncCloud: true });
+        renderMain();
+      };
+    });
+
+    const memSearch = root.querySelector('#theo-mem-search');
+    if (memSearch) {
+      memSearch.oninput = () => {
+        state.theologian.memorySearch = memSearch.value;
+        renderMain();
+        const refocused = document.getElementById('theo-mem-search');
+        if (refocused) {
+          refocused.focus();
+          refocused.setSelectionRange(refocused.value.length, refocused.value.length);
+        }
+      };
+    }
+
+    root.querySelectorAll('[data-del-kcard]').forEach((btn) => {
+      btn.onclick = () => {
+        const cid = btn.dataset.delKcard;
+        state.aiMemory.knowledgeCards = (state.aiMemory.knowledgeCards || []).filter((c) => c.id !== cid);
+        saveAiMemory({ syncCloud: true });
+        renderMain();
+      };
+    });
+
+    root.querySelectorAll('[data-ask-kcard]').forEach((btn) => {
+      btn.onclick = () => {
+        const card = (state.aiMemory.knowledgeCards || []).find((c) => c.id === btn.dataset.askKcard);
+        if (!card) return;
+        state.theologian.showMemoryPanel = false;
+        openTheologianWithPrompt(
+          `Retomando nosso estudo consolidado sobre "${card.title}" (${(card.verses || []).join(', ')}): aprofunde novas conexões bíblicas, aplicações pastorais contemporâneas e possíveis ilustrações homiléticas sobre este tema.`,
+          { autoSubmit: true }
+        );
+      };
+    });
+
+    // Starter Prompts
+    root.querySelectorAll('[data-starter-idx]').forEach((btn) => {
+      btn.onclick = () => {
+        const st = STARTER_PROMPTS[Number(btn.dataset.starterIdx)];
+        if (st) sendTheologianMessage(st.prompt);
+      };
+    });
+
+    // Quick Helper Chips
+    root.querySelectorAll('[data-append-hint]').forEach((chip) => {
+      chip.onclick = () => {
+        if (!inputEl) return;
+        const hint = chip.dataset.appendHint;
+        inputEl.value = (inputEl.value ? inputEl.value.trim() + ' ' : '') + hint;
+        state.theologian.draftInput = inputEl.value;
+        inputEl.focus();
+      };
+    });
+
+    // Ações por mensagem do assistente
+    root.querySelectorAll('[data-msg-up]').forEach((btn) => {
+      btn.onclick = () => {
+        const msg = sess.messages.find((x) => x.id === btn.dataset.msgUp);
+        if (!msg || msg.feedback === 'up') return;
+        msg.feedback = 'up';
+        state.aiMemory.xp = (state.aiMemory.xp || 0) + 10;
+        saveAiMemory({ syncCloud: true });
+        saveTheologianSessions();
+        renderChrome();
+        renderMain();
+        showToast('👍 Feedback registrado! O Cérebro IA reforçou este padrão de profundidade (+10 XP).', 'success');
+      };
+    });
+
+    root.querySelectorAll('[data-msg-deeper]').forEach((btn) => {
+      btn.onclick = () => {
+        sendTheologianMessage(
+          'Aprofunde ainda mais esta análise: examine a morfologia exata dos verbos e preposições no Hebraico/Grego e na Septuaginta (LXX), cite comentaristas bíblicos clássicos reconhecidos e forneça 3 aplicações práticas de alto impacto para pregar à igreja.'
+        );
+      };
+    });
+
+    root.querySelectorAll('[data-msg-sermon]').forEach((btn) => {
+      btn.onclick = () => {
+        const mIdx = sess.messages.findIndex((x) => x.id === btn.dataset.msgSermon);
+        if (mIdx < 0) return;
+        const ans = sess.messages[mIdx].text;
+        const q = mIdx > 0 ? sess.messages[mIdx - 1]?.text || sess.title : sess.title;
+        convertStudyToSermon(q, ans);
+      };
+    });
+
+    root.querySelectorAll('[data-msg-learn]').forEach((btn) => {
+      btn.onclick = async () => {
+        const mIdx = sess.messages.findIndex((x) => x.id === btn.dataset.msgLearn);
+        if (mIdx < 0) return;
+        const msg = sess.messages[mIdx];
+        const q = mIdx > 0 ? sess.messages[mIdx - 1]?.text || sess.title : sess.title;
+        btn.disabled = true;
+        btn.textContent = '⏳ Memorizando...';
+        const card = await distillAndStoreKnowledge(q, msg.text, state.settings.geminiKey?.trim(), { silent: false });
+        if (card) {
+          msg.learnedCardId = card.id;
+          saveTheologianSessions();
+          renderChrome();
+          renderMain();
+        }
+      };
+    });
+
+    root.querySelectorAll('[data-msg-copy]').forEach((btn) => {
+      btn.onclick = () => {
+        const msg = sess.messages.find((x) => x.id === btn.dataset.msgCopy);
+        if (!msg) return;
+        navigator.clipboard?.writeText(msg.text);
+        showToast('Estudo teológico copiado para a área de transferência!', 'success');
+      };
+    });
+  }
+
   function renderMain() {
     const root = document.getElementById('main-content');
     if (state.tab === 'dashboard') renderDashboard(root);
     else if (state.tab === 'library') renderLibrary(root);
     else if (state.tab === 'editor') renderEditor(root);
     else if (state.tab === 'bible') renderBible(root);
+    else if (state.tab === 'theologian') renderTheologian(root);
     else if (state.tab === 'templates') renderTemplates(root);
     else if (state.tab === 'profile') renderProfile(root);
     else if (state.tab === 'settings') renderSettings(root);
@@ -6521,6 +8022,24 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
     state.deletedIds = new Set(readStoreSync(KEYS.DELETED_IDS) || []);
     state.pendingSync = readStoreSync(KEYS.PENDING_SYNC) || { upsertIds: [], deleteIds: [] };
 
+    // Carrega Memória Teológica Autodidata e Histórico de Estudos IA
+    const storedAiMem = readStoreSync(KEYS.AI_MEMORY);
+    if (storedAiMem && typeof storedAiMem === 'object') {
+      state.aiMemory = {
+        ...JSON.parse(JSON.stringify(DEFAULT_AI_MEMORY)),
+        ...storedAiMem,
+        learnedStyleRules: Array.isArray(storedAiMem.learnedStyleRules)
+          ? storedAiMem.learnedStyleRules
+          : [...DEFAULT_AI_MEMORY.learnedStyleRules],
+        knowledgeCards: Array.isArray(storedAiMem.knowledgeCards) ? storedAiMem.knowledgeCards : [],
+      };
+    }
+    const storedAiChats = readStoreSync(KEYS.AI_CHATS);
+    if (Array.isArray(storedAiChats) && storedAiChats.length > 0) {
+      state.theologian.sessions = storedAiChats;
+      state.theologian.activeSessionId = storedAiChats[0].id;
+    }
+
     // Carrega Usuários e Trilha de Auditoria
     const storedUsers = readStoreSync(KEYS.USERS);
     if (Array.isArray(storedUsers) && storedUsers.length > 0) {
@@ -6572,6 +8091,20 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
       if (idbSettings) {
         state.settings = { ...DEFAULT_SETTINGS, ...idbSettings };
         writeStore(KEYS.SETTINGS, state.settings);
+      }
+    }
+    if (!localStorage.getItem(KEYS.AI_MEMORY)) {
+      const idbAiMem = await readIdbFallback(KEYS.AI_MEMORY);
+      if (idbAiMem && typeof idbAiMem === 'object') {
+        mergeRemoteAiMemory(idbAiMem);
+      }
+    }
+    if (!localStorage.getItem(KEYS.AI_CHATS)) {
+      const idbChats = await readIdbFallback(KEYS.AI_CHATS);
+      if (Array.isArray(idbChats) && idbChats.length > 0) {
+        state.theologian.sessions = idbChats;
+        state.theologian.activeSessionId = idbChats[0].id;
+        writeStore(KEYS.AI_CHATS, idbChats);
       }
     }
 
