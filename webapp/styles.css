@@ -164,8 +164,8 @@ button {
   bottom: 0;
   z-index: 40;
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  padding: 6px 6px calc(8px + var(--safe-bottom));
+  grid-template-columns: repeat(7, 1fr);
+  padding: 6px 4px calc(8px + var(--safe-bottom));
   background: var(--glass);
   backdrop-filter: blur(22px);
   -webkit-backdrop-filter: blur(22px);
@@ -177,18 +177,21 @@ button {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  min-height: 52px;
-  padding: 4px 2px;
-  border-radius: 12px;
+  gap: 2px;
+  min-height: 50px;
+  padding: 4px 1px;
+  border-radius: 10px;
   color: var(--text-muted);
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   transition: color 0.15s, background 0.15s;
 }
 
 .bottom-nav-btn .nav-ico {
-  font-size: 22px;
+  font-size: 19px;
   line-height: 1;
 }
 
@@ -2710,6 +2713,692 @@ body.theme-light .tag-blue {
   color: var(--text-muted);
   flex-wrap: wrap;
 }
+
+/* ==========================================================================
+   ADD-ON: TEÓLOGO IA AUTODIDATA & CÉREBRO HOMILÉTICO EVOLUTIVO
+   ========================================================================== */
+.nav-evo-pill {
+  margin-left: auto;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(139, 92, 246, 0.22);
+  color: #c4b5fd;
+  border: 1px solid rgba(139, 92, 246, 0.4);
+}
+
+.theme-light .nav-evo-pill {
+  background: rgba(124, 58, 237, 0.12);
+  color: #6d28d9;
+}
+
+.theo-modal-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.16), rgba(245, 158, 11, 0.12));
+  border: 1px solid rgba(139, 92, 246, 0.35);
+  flex-wrap: wrap;
+}
+
+.theo-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 1040px;
+  margin: 0 auto;
+  min-height: calc(100dvh - 150px);
+}
+
+@media (min-width: 860px) {
+  .theo-workspace {
+    min-height: calc(100dvh - 64px);
+  }
+}
+
+.theo-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 14px 16px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.12);
+}
+
+.theo-header-top {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@media (min-width: 860px) {
+  .theo-header-top {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.theo-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.theo-brain-orb {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 23px;
+  flex-shrink: 0;
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.25), rgba(245, 158, 11, 0.22));
+  border: 1px solid rgba(139, 92, 246, 0.45);
+  box-shadow: 0 0 18px rgba(139, 92, 246, 0.22);
+}
+
+.theo-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: -0.3px;
+  color: var(--text);
+}
+
+.theo-level-badge {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--gold-soft);
+  color: var(--gold);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.theo-evo-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+
+.theo-model-link {
+  color: var(--primary);
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.theo-xp-track {
+  height: 4px;
+  width: 100%;
+  max-width: 280px;
+  background: var(--surface-2);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 6px;
+  border: 1px solid var(--border);
+}
+
+.theo-xp-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #8b5cf6, #f59e0b);
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+
+.theo-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.theo-depth-select {
+  width: auto !important;
+  min-height: 32px !important;
+  padding: 4px 10px !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+}
+
+.theo-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 16px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+
+.theo-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.theo-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.theo-history-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.theo-history-item:hover,
+.theo-history-item.active {
+  border-color: var(--gold);
+  background: var(--gold-soft);
+}
+
+.theo-history-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.theo-history-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.theo-mem-kpis {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+@media (min-width: 640px) {
+  .theo-mem-kpis {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.theo-mem-kpi {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  text-align: center;
+}
+
+.theo-mem-kpi-val {
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--gold);
+}
+
+.theo-mem-kpi-lbl {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.theo-mem-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+@media (min-width: 760px) {
+  .theo-mem-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.theo-mem-box {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.theo-rules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.theo-rule-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text);
+}
+
+.theo-cards-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+@media (min-width: 700px) {
+  .theo-cards-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.theo-kcard {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+}
+
+/* Feed de Conversa */
+.theo-chat-feed {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.theo-welcome {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 24px 18px;
+  text-align: center;
+}
+
+.theo-welcome-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(139, 92, 246, 0.16);
+  color: #a78bfa;
+  border: 1px solid rgba(139, 92, 246, 0.35);
+  margin-bottom: 12px;
+}
+
+.theme-light .theo-welcome-badge {
+  color: #6d28d9;
+}
+
+.theo-welcome-title {
+  margin: 0 0 8px;
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.theo-welcome-desc {
+  margin: 0 auto 20px;
+  max-width: 660px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+.theo-starters-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  text-align: left;
+}
+
+@media (min-width: 680px) {
+  .theo-starters-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.theo-starter-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.theo-starter-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--gold);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.14);
+}
+
+.theo-starter-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.theo-starter-ico {
+  font-size: 18px;
+}
+
+.theo-starter-badge {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--gold);
+}
+
+.theo-starter-title {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.35;
+}
+
+.theo-starter-hint {
+  font-size: 12px;
+  color: var(--primary);
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+.theo-messages-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.theo-msg-user {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.theo-msg-user-bubble {
+  max-width: 86%;
+  padding: 13px 16px;
+  border-radius: 18px 18px 4px 18px;
+  background: linear-gradient(135deg, var(--primary), #4f46e5);
+  color: #ffffff;
+  font-size: 14.5px;
+  line-height: 1.55;
+  font-weight: 500;
+  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.22);
+}
+
+.theo-msg-assistant {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 16px 18px;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.1);
+}
+
+.theo-msg-assistant.is-error {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.06);
+}
+
+.theo-assistant-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.theo-ai-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  background: rgba(139, 92, 246, 0.18);
+  border: 1px solid rgba(139, 92, 246, 0.4);
+}
+
+/* Tipografia Markdown Teológica (Padrão Gemini) */
+.theo-markdown-body {
+  font-size: 15px;
+  line-height: 1.72;
+  color: var(--text);
+  overflow-wrap: break-word;
+}
+
+.theo-markdown-body .theo-h {
+  margin: 18px 0 8px;
+  font-weight: 900;
+  line-height: 1.3;
+  letter-spacing: -0.2px;
+}
+
+.theo-markdown-body .theo-h:first-child {
+  margin-top: 0;
+}
+
+.theo-markdown-body .theo-h1,
+.theo-markdown-body .theo-h2 {
+  font-size: 17.5px;
+  color: var(--gold);
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.theo-markdown-body .theo-h3,
+.theo-markdown-body .theo-h4 {
+  font-size: 15.5px;
+  color: var(--primary);
+}
+
+.theo-markdown-body .theo-p {
+  margin: 0 0 11px;
+}
+
+.theo-markdown-body .theo-list {
+  margin: 6px 0 12px;
+  padding-left: 22px;
+}
+
+.theo-markdown-body .theo-list li {
+  margin-bottom: 6px;
+}
+
+.theo-markdown-body .theo-quote {
+  margin: 12px 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--gold);
+  background: var(--gold-soft);
+  border-radius: 0 10px 10px 0;
+  font-style: italic;
+  color: var(--text);
+}
+
+.theo-markdown-body .theo-code {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+  font-weight: 700;
+  background: rgba(139, 92, 246, 0.16);
+  color: #c4b5fd;
+  border: 1px solid rgba(139, 92, 246, 0.3);
+}
+
+.theme-light .theo-markdown-body .theo-code {
+  background: rgba(124, 58, 237, 0.1);
+  color: #5b21b6;
+}
+
+.theo-markdown-body .theo-hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 16px 0;
+}
+
+.theo-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 14px 0;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+
+.theo-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  line-height: 1.5;
+  min-width: 440px;
+}
+
+.theo-table th {
+  background: var(--surface-2);
+  color: var(--gold);
+  font-weight: 800;
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.theo-table td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.theo-table tr:last-child td {
+  border-bottom: none;
+}
+
+.theo-msg-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.theo-thinking-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: rgba(139, 92, 246, 0.1);
+  border: 1px dashed rgba(139, 92, 246, 0.5);
+}
+
+/* Composer Sticky */
+.theo-composer-wrap {
+  position: sticky;
+  bottom: 0;
+  z-index: 15;
+  background: var(--bg);
+  padding: 10px 0 4px;
+  border-top: 1px solid var(--border);
+}
+
+.theo-quick-pills {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 8px;
+}
+
+.theo-quick-pills::-webkit-scrollbar {
+  display: none;
+}
+
+.theo-quick-pills .chip {
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-size: 12px;
+}
+
+.theo-composer-box {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  padding: 8px 10px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+  transition: border-color 0.15s;
+}
+
+.theo-composer-box:focus-within {
+  border-color: #8b5cf6;
+}
+
+.theo-textarea {
+  flex: 1;
+  min-height: 44px;
+  max-height: 180px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14.5px;
+  line-height: 1.45;
+  resize: none;
+  outline: none;
+  padding: 6px 4px;
+}
+
+.theo-send-btn {
+  min-height: 42px;
+  padding: 0 16px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border-radius: 12px;
+  font-weight: 800;
+}
+
 
 
 
