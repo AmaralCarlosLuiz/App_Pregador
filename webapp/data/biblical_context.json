@@ -1,0 +1,231 @@
+{
+  "measures": [
+    {
+      "id": "talento",
+      "category": "Moedas & Pesos",
+      "name": "Talento (Hebraico: Kikkar / Grego: Talanton)",
+      "original": "כִּכָּר / τάλαντον",
+      "valueMetric": 34.2,
+      "unit": "kg de prata (≈ 6.000 denários / ~16 a 20 anos de salário)",
+      "context": "A maior unidade de peso e valor do mundo bíblico. Na Parábola dos Talentos (Mateus 25:14-30), mesmo o servo que recebeu 'apenas 1 talento' recebeu uma fortuna equivalente a quase duas décadas de trabalho de um trabalhador comum!",
+      "verses": ["Êxodo 25:39", "Mateus 18:24", "Mateus 25:15"]
+    },
+    {
+      "id": "denario",
+      "category": "Moedas & Pesos",
+      "name": "Denário Romano (Grego: Dēnarion)",
+      "original": "δηνάριον",
+      "valueMetric": 1,
+      "unit": "dia inteiro de trabalho (≈ 3,8g de prata)",
+      "context": "Moeda de prata padrão paga pela jornada diária de um trabalhador agrícola ou soldado romano (Mateus 20:2). Os 300 denários do perfume de Maria (João 12:5) equivaliam a praticamente 1 ano inteiro de salário.",
+      "verses": ["Mateus 20:2", "Mateus 22:19", "Lucas 10:35", "João 12:5"]
+    },
+    {
+      "id": "siclo",
+      "category": "Moedas & Pesos",
+      "name": "Siclo (Hebraico: Sheqel)",
+      "original": "שֶׁקֶל",
+      "valueMetric": 11.4,
+      "unit": "gramas de prata (≈ 4 dias de salário)",
+      "context": "Unidade básica de peso e comércio em Israel. O imposto anual do Templo era de meio siclo (Êx 30:13). As 30 moedas de prata pagas a Judas (Mt 26:15) eram 30 siclos de Tiro — o preço legal de um escravo em Êxodo 21:32.",
+      "verses": ["Gênesis 23:15", "Êxodo 30:13", "1 Samuel 17:5", "Mateus 26:15"]
+    },
+    {
+      "id": "dracma",
+      "category": "Moedas & Pesos",
+      "name": "Dracma Grega (Grego: Drachmē)",
+      "original": "δραχμή",
+      "valueMetric": 1,
+      "unit": "dia de trabalho (equivalente aproximado ao denário)",
+      "context": "Moeda de prata grega mencionada na Parábola da Dracma Perdida (Lucas 15:8). Mulheres costumavam guardar dez dracmas como parte de seu dote conjugal, explicando o imenso valor afetivo e a busca diligente com a candeia.",
+      "verses": ["Lucas 15:8-9"]
+    },
+    {
+      "id": "covado",
+      "category": "Distâncias & Comprimento",
+      "name": "Côvado Comum / Real (Hebraico: Ammah)",
+      "original": "אַמָּה / πῆχυς",
+      "valueMetric": 0.45,
+      "unit": "metros (45 cm comum; 52 cm côvado real de Ezequiel)",
+      "context": "Distância do cotovelo até a ponta do dedo médio. A Arca de Noé (300 × 50 × 30 côvados) media cerca de 135 m de comprimento por 22,5 m de largura e 13,5 m de altura. Golias (6 côvados e um palmo) tinha cerca de 2,90 m.",
+      "verses": ["Gênesis 6:15", "Êxodo 25:10", "1 Samuel 17:4", "Ezequiel 40:5"]
+    },
+    {
+      "id": "estadio",
+      "category": "Distâncias & Comprimento",
+      "name": "Estádio (Grego: Stadion)",
+      "original": "στάδιον",
+      "valueMetric": 185,
+      "unit": "metros (≈ 0,185 km)",
+      "context": "Medida greco-romana de distância (comprimento de uma pista olímpica). Emaús ficava a 60 estádios de Jerusalém (≈ 11,1 km, Lc 24:13) e Betânia a 15 estádios (≈ 2,8 km, Jo 11:18).",
+      "verses": ["Lucas 24:13", "João 6:19", "João 11:18", "Apocalipse 21:16"]
+    },
+    {
+      "id": "jornada-sabado",
+      "category": "Distâncias & Comprimento",
+      "name": "Caminho de um Sábado",
+      "original": "σαββάτου ὁδός",
+      "valueMetric": 900,
+      "unit": "metros (≈ 2.000 côvados / ~0,9 a 1 km)",
+      "context": "Distância máxima permitida pela tradição rabínica para caminhar no sábado, baseada na distância entre a Arca e o acampamento em Josué 3:4. É a distância exata entre o Monte das Oliveiras e Jerusalém (Atos 1:12).",
+      "verses": ["Josué 3:4", "Atos 1:12"]
+    },
+    {
+      "id": "efa",
+      "category": "Volumes & Capacidade",
+      "name": "Efa (Secos) / Bato (Líquidos)",
+      "original": "אֵיפָה / בַּת",
+      "valueMetric": 22,
+      "unit": "litros (≈ 22 L; 10 ômeres)",
+      "context": "Medida padrão para grãos (efa) e líquidos como azeite e vinho (bato). Quando Rute colheu quase um efa de cevada em um único dia (Rt 2:17), levou para casa cerca de 13 a 15 kg de grãos — provisão extraordinária de Boaz!",
+      "verses": ["Êxodo 16:36", "Rute 2:17", "1 Reis 7:26", "Isaías 5:10"]
+    },
+    {
+      "id": "hin",
+      "category": "Volumes & Capacidade",
+      "name": "Him (Hebraico: Hin)",
+      "original": "הִין",
+      "valueMetric": 3.7,
+      "unit": "litros (1/6 de bato)",
+      "context": "Usado nas ofertas de azeite e vinho no Tabernáculo e no Templo (Êxodo 29:40). Em Ezequiel 4:11, o profeta bebeu 1/6 de him de água por dia (~600 ml) como sinal profético do cerco a Jerusalém.",
+      "verses": ["Êxodo 29:40", "Números 15:4", "Ezequiel 4:11"]
+    }
+  ],
+  "feasts": [
+    {
+      "id": "pesach",
+      "name": "Páscoa (Pesach)",
+      "hebrew": "פֶּסַח",
+      "month": "14 de Nisã (Março–Abril)",
+      "season": "Primavera",
+      "reference": "Êxodo 12 • Levítico 23:5 • 1 Coríntios 5:7",
+      "historicalMeaning": "Memória da libertação da escravidão do Egito, quando o sangue do cordeiro sem defeito nos umbrais livrou os primogênitos de Israel do juízo.",
+      "messianicFulfillment": "Cumprida exatamente no 14 de Nisã com a crucificação de Jesus — 'Cristo, nossa Páscoa, foi sacrificado por nós' (1 Co 5:7; Jo 1:29)."
+    },
+    {
+      "id": "matzot",
+      "name": "Pães Asmos (Chag HaMatzot)",
+      "hebrew": "חַג הַמַּצּוֹת",
+      "month": "15 a 21 de Nisã (7 dias)",
+      "season": "Primavera",
+      "reference": "Levítico 23:6-8 • 1 Coríntios 5:8",
+      "historicalMeaning": "Remoção total do fermento das casas, relembrando a saída apressada do Egito e a consagração pura a Deus.",
+      "messianicFulfillment": "Aponta para o sepultamento do corpo sem corrupção de Cristo (Sl 16:10) e para o chamado da Igreja à sinceridade e pureza sem o fermento do pecado."
+    },
+    {
+      "id": "bikkurim",
+      "name": "Primícias (Yom HaBikkurim)",
+      "hebrew": "יוֹם הַבִּכּוּרִים",
+      "month": "Domingo após o sábado da Páscoa",
+      "season": "Primavera",
+      "reference": "Levítico 23:9-14 • 1 Coríntios 15:20-23",
+      "historicalMeaning": "Apresentação do primeiro feixe da colheita de cevada diante do Senhor como garantia de que toda a safra pertencia a Deus.",
+      "messianicFulfillment": "Cumprida no exato dia da Ressurreição de Jesus: 'Cristo ressuscitou dentre os mortos, sendo Ele as primícias dos que dormem' (1 Co 15:20)."
+    },
+    {
+      "id": "shavuot",
+      "name": "Pentecostes / Semanas (Shavuot)",
+      "hebrew": "שָׁבוּעוֹת",
+      "month": "6 de Sivã (50 dias após Primícias)",
+      "season": "Final da Primavera",
+      "reference": "Levítico 23:15-21 • Atos 2:1-4",
+      "historicalMeaning": "Celebração da colheita do trigo e, na tradição judaica, memória da entrega da Torah no Monte Sinai cinquenta dias após o Êxodo.",
+      "messianicFulfillment": "Cumprida em Atos 2 com o derramamento do Espírito Santo: em vez de tábuas de pedra no Sinai, Deus grava Sua Palavra em corações vivos (Jr 31:33), inaugurando a Igreja."
+    },
+    {
+      "id": "yom-teruah",
+      "name": "Festa das Trombetas (Yom Teruah / Rosh Hashanah)",
+      "hebrew": "יוֹם תְּרוּעָה",
+      "month": "1 de Tisri (Setembro–Outubro)",
+      "season": "Outono",
+      "reference": "Levítico 23:23-25 • 1 Tessalonicenses 4:16",
+      "historicalMeaning": "Convocação solene marcada pelo toque do shofar, despertando Israel ao arrependimento nos dez dias que antecedem o Dia da Expiação.",
+      "messianicFulfillment": "Festa profética de outono associada pela teologia bíblica ao toque da última trombeta e à convocação gloriosa dos santos na vinda de Cristo (1 Co 15:52)."
+    },
+    {
+      "id": "yom-kippur",
+      "name": "Dia da Expiação (Yom Kippur)",
+      "hebrew": "יוֹם כִּפּוּר",
+      "month": "10 de Tisri",
+      "season": "Outono",
+      "reference": "Levítico 16 • Levítico 23:26-32 • Hebreus 9:7-14",
+      "historicalMeaning": "Dia mais sagrado do ano: único dia em que o sumo sacerdote entrava no Santo dos Santos com sangue expiatório para purificar o santuário e o povo.",
+      "messianicFulfillment": "Cumprido em Cristo, nosso Sumo Sacerdote perfeito que entrou de uma vez por todas no Santo dos Santos celestial com Seu próprio sangue (Hb 9:12), e apontando para a restauração final de Israel (Zc 12:10)."
+    },
+    {
+      "id": "sukkot",
+      "name": "Festa dos Tabernáculos (Sukkot)",
+      "hebrew": "סֻכּוֹת",
+      "month": "15 a 21 de Tisri (7 dias + 8º dia solene)",
+      "season": "Outono",
+      "reference": "Levítico 23:33-43 • João 7:37-39 • Apocalipse 21:3",
+      "historicalMeaning": "Israel habitava em cabanas (sukkot) recordando o cuidado fiel de Deus no deserto e celebrando a colheita final com grande alegria e libações de água.",
+      "messianicFulfillment": "No último dia de Sukkot, Jesus clamou: 'Se alguém tem sede, venha a mim e beba!' (Jo 7:37). Profeticamente aponta para o Reino eterno onde 'o tabernáculo de Deus está com os homens' (Ap 21:3)."
+    }
+  ],
+  "archaeology": [
+    {
+      "id": "tel-dan",
+      "name": "Estela de Tel Dã (Casa de Davi)",
+      "date": "c. 840 a.C.",
+      "location": "Tel Dã (Norte de Israel)",
+      "language": "Aramaico Antigo",
+      "reference": "2 Samuel 7:16 • 1 Reis 15 • 2 Reis 8",
+      "significance": "Inscrição em basalto erguida por um rei arameu (provavelmente Hazael) mencionando explicitamente 'Beit David' ('Casa de Davi') — a mais antiga comprovação arqueológica extra-bíblica da dinastia histórica do rei Davi."
+    },
+    {
+      "id": "qumran",
+      "name": "Manuscritos do Mar Morto (Qumran)",
+      "date": "c. 250 a.C. – 68 d.C.",
+      "location": "Cavernas de Qumran (Margem NO do Mar Morto)",
+      "language": "Hebraico, Aramaico e Grego",
+      "reference": "Isaías 53 • Salmos • Daniel",
+      "significance": "Mais de 900 manuscritos, incluindo o Grande Rolo de Isaías (1QIsa-a) mil anos mais antigo que os códices medievais conhecidos, confirmando a extraordinária fidelidade na transmissão do texto bíblico."
+    },
+    {
+      "id": "pilatos",
+      "name": "Pedra de Pôncio Pilatos",
+      "date": "c. 26–36 d.C.",
+      "location": "Teatro Romano de Cesareia Marítima",
+      "language": "Latim",
+      "reference": "Mateus 27:2 • Lucas 3:1 • João 19:19",
+      "significance": "Bloco calcário descoberto em 1961 com a inscrição 'Pontius Pilatus, Praefectus Iudaeae', confirmando o nome exato e o título histórico correto de Pilatos conforme narrado nos Evangelhos."
+    },
+    {
+      "id": "cilindro-ciro",
+      "name": "Cilindro de Ciro",
+      "date": "539 a.C.",
+      "location": "Babilônia (hoje no Museu Britânico)",
+      "language": "Acádio Cuneiforme",
+      "reference": "Esdras 1:1-4 • Isaías 44:28; 45:1",
+      "significance": "Confirma a política oficial do imperador persa Ciro, o Grande, de permitir que povos exilados pela Babilônia retornassem às suas terras e reconstruíssem seus templos — exatamente como registrado em Esdras 1."
+    },
+    {
+      "id": "siloe",
+      "name": "Túnel de Ezequias & Inscrição de Siloé",
+      "date": "c. 701 a.C.",
+      "location": "Cidade de Davi, Jerusalém",
+      "language": "Hebraico Paleo-Hebraico",
+      "reference": "2 Reis 20:20 • 2 Crônicas 32:30 • João 9:7",
+      "significance": "Aqueduto subterrâneo de 533 metros escavado na rocha sólida por duas equipes que se encontraram no meio para trazer água da fonte de Giom até o Tanque de Siloé diante do cerco de Senaqueribe."
+    },
+    {
+      "id": "mernepta",
+      "name": "Estela de Merneptá (Estela de Israel)",
+      "date": "c. 1208 a.C.",
+      "location": "Tebas, Egito",
+      "language": "Hieróglifos Egípcios",
+      "reference": "Josué • Juízes",
+      "significance": "A menção extra-bíblica mais antiga conhecida ao povo de 'Israel' já estabelecido como grupo étnico identificável na terra de Canaã no final do século XIII a.C."
+    },
+    {
+      "id": "cafarnaum",
+      "name": "Sinagoga de Cafarnaum & Casa de Pedro",
+      "date": "Século I d.C. (fundações de basalto)",
+      "location": "Margem Norte do Mar da Galileia",
+      "language": "Grego, Aramaico e Latim (grafites antigos)",
+      "reference": "Marcos 1:21-31 • Lucas 7:5 • João 6:59",
+      "significance": "Sob a sinagoga branca do séc. IV existem as fundações de basalto preto da sinagoga do séc. I onde Jesus ensinou (Jo 6:59), a poucos metros da insula venerada desde o séc. I como a casa da sogra de Pedro."
+    }
+  ]
+}

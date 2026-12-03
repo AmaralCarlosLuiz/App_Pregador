@@ -23,6 +23,7 @@
     AUDIT_LOGS: 'pp_web_audit_logs_v1',
     AI_MEMORY: 'pp_web_ai_memory_v1',
     AI_CHATS: 'pp_web_ai_chats_v1',
+    CUSTOM_LEXICON: 'pp_web_custom_lexicon_v1',
   };
 
   const SERMON_CATEGORIES = [
@@ -681,6 +682,8 @@
       expandedIds: new Set(),
     },
     bible: {
+      subTab: 'reader', // 'reader' | 'lexicon' | 'atlas' | 'context'
+      customLexicon: [],
       cache: {}, // { ARC: books[] }
       loading: false,
       searchQuery: '',
@@ -1116,7 +1119,7 @@
             writeStore(KEYS.PROFILE, state.profile);
 
             if (remoteProf.settings && typeof remoteProf.settings === 'object') {
-              const { _deletedIds, _adminAuth, _aiMemory, ...cleanSettings } = remoteProf.settings;
+              const { _deletedIds, _adminAuth, _aiMemory, _customLexicon, ...cleanSettings } = remoteProf.settings;
               if (Object.keys(cleanSettings).length > 0) {
                 const { displayMode: _dm, displayScale: _ds, sidebarCollapsed: _sc, ...syncableSettings } = cleanSettings;
                 state.settings = { ...state.settings, ...syncableSettings };
@@ -1133,6 +1136,14 @@
               }
               if (_aiMemory && typeof _aiMemory === 'object') {
                 mergeRemoteAiMemory(_aiMemory);
+              }
+              if (Array.isArray(_customLexicon) && _customLexicon.length > 0) {
+                const lexMap = new Map();
+                [..._customLexicon, ...(state.bible.customLexicon || [])].forEach((x) => {
+                  if (x && x.id) lexMap.set(x.id, x);
+                });
+                state.bible.customLexicon = Array.from(lexMap.values()).slice(0, 120);
+                writeStore(KEYS.CUSTOM_LEXICON, state.bible.customLexicon);
               }
               if (Array.isArray(_deletedIds)) {
                 _deletedIds.forEach((d) => state.deletedIds.add(d));
@@ -1166,6 +1177,7 @@
                 ...state.aiMemory,
                 knowledgeCards: (state.aiMemory.knowledgeCards || []).slice(0, 80),
               },
+              _customLexicon: (state.bible.customLexicon || []).slice(0, 80),
             },
             updated_at: nowIso,
           }),
@@ -1364,19 +1376,33 @@
     return new Blob([wavHeader, pcmBytes], { type: 'audio/wav' });
   }
 
-  async function fetchGeminiNeuralAudio(text, preferMale, apiKey) {
+  async function fetchGeminiNeuralAudio(text, preferMale, apiKey, options = {}) {
     if (!apiKey) return null;
-    const cacheKey = `${preferMale ? 'm' : 'f'}|${text}`;
+    const mode = options.mode || 'bible';
+    const langLabel = options.langLabel || '';
+    const cacheKey = `${mode}|${langLabel}|${preferMale ? 'm' : 'f'}|${text}`;
     if (_neuralAudioCache.has(cacheKey)) {
       return _neuralAudioCache.get(cacheKey);
     }
 
     const voiceName = preferMale ? 'Charon' : 'Aoede';
-    const direction = preferMale
-      ? 'Leia em voz alta em Português do Brasil com dicção bíblica solene, voz masculina grave, calorosa e calma de pastor, ritmo devocional sereno. Leia apenas o texto bíblico sem comentários:\n\n'
-      : 'Leia em voz alta em Português do Brasil com dicção bíblica suave, voz feminina doce, clara e acolhedora de narradora, ritmo devocional sereno. Leia apenas o texto bíblico sem comentários:\n\n';
+    let direction = '';
+    if (mode === 'original') {
+      direction = preferMale
+        ? `Você é um professor doutor em linguística bíblica (${langLabel || 'Hebraico, Aramaico e Grego Koiné'}). Pronuncie com absoluta clareza fonética, voz masculina pausada e didática, o termo bíblico original abaixo e sua tradução breve, sem comentários extras:\n\n`
+        : `Você é uma professora especialista em linguística bíblica (${langLabel || 'Hebraico, Aramaico e Grego Koiné'}). Pronuncie com absoluta clareza fonética, voz feminina clara, pausada e didática, o termo bíblico original abaixo e sua tradução breve, sem comentários extras:\n\n`;
+    } else if (mode === 'narration') {
+      direction = preferMale
+        ? 'Narre em Português do Brasil culto, com voz masculina calorosa, firme e clara de mentor teológico em audioguia de estúdio. Leia apenas o conteúdo abaixo sem introduções extras:\n\n'
+        : 'Narre em Português do Brasil culto, com voz feminina doce, nítida e acolhedora de narradora documental em estúdio. Leia apenas o conteúdo abaixo sem introduções extras:\n\n';
+    } else {
+      direction = preferMale
+        ? 'Leia em voz alta em Português do Brasil com dicção bíblica solene, voz masculina grave, calorosa e calma de pastor, ritmo devocional sereno. Leia apenas o texto bíblico sem comentários:\n\n'
+        : 'Leia em voz alta em Português do Brasil com dicção bíblica suave, voz feminina doce, clara e acolhedora de narradora, ritmo devocional sereno. Leia apenas o texto bíblico sem comentários:\n\n';
+    }
 
-    const ttsModels = ['gemini-2.5-flash-preview-tts', 'gemini-2.0-flash'];
+    const ttsModels = ['gemini-2.5-flash-preview-tts', 'gemini-2.5-pro-preview-tts'];
+    const timeoutMs = mode === 'narration' ? 24000 : 14000;
 
     for (const model of ttsModels) {
       try {
@@ -1401,7 +1427,7 @@
             }),
           },
           0,
-          10000
+          timeoutMs
         );
 
         if (res.ok) {
@@ -1429,6 +1455,94 @@
       }
     }
     return null;
+  }
+
+  let _activeStudyAudioKey = null;
+  let _activeStudyBtn = null;
+  let _activeStudyBtnOrigText = '';
+
+  function stopStudyAudio() {
+    if (_ttsAudioEl) {
+      try { _ttsAudioEl.pause(); _ttsAudioEl.currentTime = 0; } catch (_) {}
+    }
+    try { window.speechSynthesis?.cancel(); } catch (_) {}
+    if (_activeStudyBtn) {
+      _activeStudyBtn.textContent = _activeStudyBtnOrigText || '🔊 Ouvir';
+      _activeStudyBtn.classList.remove('is-speaking');
+    }
+    _activeStudyAudioKey = null;
+    _activeStudyBtn = null;
+    _activeStudyBtnOrigText = '';
+  }
+
+  async function speakStudyAudio(rawText, { mode = 'narration', langLabel = '', key = '', btnEl = null } = {}) {
+    const cleanText = String(rawText || '')
+      .replace(/[#*`>|_]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, mode === 'original' ? 280 : 1800);
+
+    if (!cleanText) return;
+    const playKey = key || `${mode}:${cleanText.slice(0, 60)}`;
+
+    // Se clicar no mesmo botão que já está falando, para imediatamente
+    if (_activeStudyAudioKey === playKey) {
+      stopStudyAudio();
+      return;
+    }
+
+    stopBibleSpeech();
+    stopStudyAudio();
+
+    _activeStudyAudioKey = playKey;
+    if (btnEl) {
+      _activeStudyBtn = btnEl;
+      _activeStudyBtnOrigText = btnEl.textContent;
+      btnEl.textContent = '⏳ Gerando Voz HD...';
+      btnEl.classList.add('is-speaking');
+    }
+
+    const preferMale = state.settings.voiceGender !== 'female';
+    const rate = Math.max(0.75, Math.min(1.6, Number(state.settings.voiceRate || 1.0)));
+    const apiKey = state.settings.geminiKey?.trim();
+    const useCloud = state.settings.useNeuralAudio !== false && Boolean(apiKey) && navigator.onLine;
+
+    if (useCloud) {
+      const audioUrl = await fetchGeminiNeuralAudio(cleanText, preferMale, apiKey, { mode, langLabel });
+      if (_activeStudyAudioKey !== playKey) return; // Cancelado enquanto gerava
+      if (audioUrl) {
+        if (!_ttsAudioEl) _ttsAudioEl = new Audio();
+        _ttsAudioEl.src = audioUrl;
+        _ttsAudioEl.playbackRate = mode === 'original' ? 0.94 : rate;
+        if (btnEl) btnEl.textContent = '⏹ Parar Áudio HD';
+        _ttsAudioEl.onended = () => stopStudyAudio();
+        _ttsAudioEl.onerror = () => stopStudyAudio();
+        try {
+          await _ttsAudioEl.play();
+          return;
+        } catch (err) {
+          console.warn('[Study Neural Audio] Erro ao reproduzir WAV:', err);
+        }
+      }
+    }
+
+    // Fallback nativo do navegador (offline ou sem chave Gemini)
+    if (!('speechSynthesis' in window)) {
+      stopStudyAudio();
+      showToast('Síntese de voz não disponível neste navegador.', 'warning');
+      return;
+    }
+
+    if (btnEl) btnEl.textContent = '⏹ Parar Áudio';
+    const utt = new SpeechSynthesisUtterance(cleanText);
+    utt.lang = 'pt-BR';
+    utt.rate = mode === 'original' ? 0.85 : rate;
+    utt.pitch = 1.0;
+    const picked = pickBestBrowserVoice(preferMale, state.settings.voiceId);
+    if (picked?.raw) utt.voice = picked.raw;
+    utt.onend = () => stopStudyAudio();
+    utt.onerror = () => stopStudyAudio();
+    window.speechSynthesis.speak(utt);
   }
 
   function pickBestBrowserVoice(preferMale, specificId) {
@@ -4204,6 +4318,7 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
   function switchTab(tabId) {
     if (state.tab === 'editor' && tabId !== 'editor') flushActiveEditorIfNeeded();
     if (state.tab === 'bible' && tabId !== 'bible') stopBibleSpeech();
+    if (tabId !== state.tab) stopStudyAudio();
     state.tab = tabId;
     renderChrome();
     renderMain();
@@ -5009,14 +5124,125 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
     );
   }
 
+  function getStudyHostBridge() {
+    return {
+      esc,
+      normalizeForRag,
+      showToast,
+      speakStudyAudio,
+      stopStudyAudio,
+      openTheologianWithPrompt,
+      getGeminiKey: () => state.settings.geminiKey?.trim() || '',
+      callGeminiJson: (prompt) =>
+        callGeminiJsonWithCascade(prompt, state.settings.geminiModel, state.settings.geminiKey?.trim()),
+      getCustomLexicon: () => state.bible.customLexicon || [],
+      addCustomLexiconEntry: (entry) => {
+        state.bible.customLexicon = [entry, ...(state.bible.customLexicon || [])].slice(0, 120);
+        writeStore(KEYS.CUSTOM_LEXICON, state.bible.customLexicon);
+        state.aiMemory.xp = (state.aiMemory.xp || 0) + 15;
+        saveAiMemory({ syncCloud: true });
+        renderChrome();
+      },
+      deleteCustomLexiconEntry: (id) => {
+        state.bible.customLexicon = (state.bible.customLexicon || []).filter((x) => x.id !== id);
+        writeStore(KEYS.CUSTOM_LEXICON, state.bible.customLexicon);
+        markProfileUpdated();
+        syncCloudNow({ silent: true, pushProfile: true });
+      },
+      createSermonFromStudy: ({ title, biblicalReference, introduction, explanation, application }) => {
+        const sermon = saveSermon({
+          id: uuid(),
+          userId: state.profile.id,
+          title: title || 'Estudo Bíblico Exegético',
+          biblicalReference: biblicalReference || 'Escrituras Sagradas',
+          category: 'Expositivo',
+          sermonType: 'Expositivo',
+          introduction: introduction || '',
+          blocks: [
+            {
+              id: uuid(),
+              title: `1. ${title || 'Exegese Principal'}`,
+              biblicalReference: biblicalReference || '',
+              explanation: explanation || '',
+              illustration: '',
+              application: application || '',
+              orderIndex: 0,
+            },
+          ],
+          status: 'draft',
+        });
+        showToast(`Sermão "${sermon.title}" criado no Editor!`, 'success');
+        openSermonEditor(sermon);
+      },
+    };
+  }
+
+  function renderBibleSubTabsHtml(activeSubTab) {
+    return `
+      <div class="bible-subtabs-bar" role="tablist" aria-label="Módulos da Bíblia e Exegese">
+        <button class="bible-subtab-btn ${activeSubTab === 'reader' ? 'active' : ''}" data-bib-subtab="reader" role="tab">
+          <span>📖</span><span>Leitura</span>
+        </button>
+        <button class="bible-subtab-btn ${activeSubTab === 'lexicon' ? 'active' : ''}" data-bib-subtab="lexicon" role="tab">
+          <span>📜</span><span>Léxico (Heb/Ara/Gre)</span>
+        </button>
+        <button class="bible-subtab-btn ${activeSubTab === 'atlas' ? 'active' : ''}" data-bib-subtab="atlas" role="tab">
+          <span>🗺️</span><span>Atlas HD</span>
+        </button>
+        <button class="bible-subtab-btn ${activeSubTab === 'context' ? 'active' : ''}" data-bib-subtab="context" role="tab">
+          <span>🏺</span><span>Contexto</span>
+        </button>
+      </div>
+    `;
+  }
+
+  function bindBibleSubTabs(root) {
+    root.querySelectorAll('[data-bib-subtab]').forEach((btn) => {
+      btn.onclick = () => {
+        const next = btn.dataset.bibSubtab;
+        if (next === state.bible.subTab) return;
+        stopBibleSpeech();
+        stopStudyAudio();
+        state.bible.subTab = next;
+        renderMain();
+      };
+    });
+  }
+
   async function renderBible(root) {
+    const activeSubTab = state.bible.subTab || 'reader';
+
+    // Módulos Exegéticos Avançados (Léxico Trilíngue, Atlas HD e Contexto)
+    if (activeSubTab !== 'reader') {
+      root.innerHTML = `
+        ${renderBibleSubTabsHtml(activeSubTab)}
+        <div id="bib-study-mount"></div>
+      `;
+      bindBibleSubTabs(root);
+      const mount = root.querySelector('#bib-study-mount');
+      if (!window.PregadorStudy) {
+        mount.innerHTML = `<div class="card" style="padding:24px;text-align:center;">Carregando módulo de estudos bíblicos... Atualize a página se necessário.</div>`;
+        return;
+      }
+      const host = getStudyHostBridge();
+      if (activeSubTab === 'lexicon') {
+        await window.PregadorStudy.renderLexiconView(mount, host);
+      } else if (activeSubTab === 'atlas') {
+        window.PregadorStudy.renderAtlasView(mount, host);
+      } else if (activeSubTab === 'context') {
+        await window.PregadorStudy.renderContextView(mount, host);
+      }
+      return;
+    }
+
     const ver = state.settings.bibleVersion || 'ARC';
     const bId = state.settings.bibleBook || 'sl';
     const ch = state.settings.bibleChapter || 23;
     const bMeta = CANONICAL_BOOKS.find((b) => b.id === bId) || CANONICAL_BOOKS[18];
 
     if (!state.bible.cache[ver]) {
-      root.innerHTML = `<div class="boot-skeleton"><div class="spinner"></div><p>Carregando Bíblia ${esc(ver)}...</p></div>`;
+      root.innerHTML = `${renderBibleSubTabsHtml('reader')}<div class="boot-skeleton"><div class="spinner"></div><p>Carregando Bíblia ${esc(ver)}...</p></div>`;
+      bindBibleSubTabs(root);
       await loadBibleVersion(ver);
     }
 
@@ -5039,6 +5265,7 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
     const curSpoken = state.tts.queue[state.tts.index];
 
     root.innerHTML = `
+      ${renderBibleSubTabsHtml('reader')}
       <div class="bible-header-bar">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <button class="btn btn-sm btn-outline" id="bib-book-btn">📖 ${esc(bMeta.name)} ${ch} ▾</button>
@@ -5149,6 +5376,8 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
         <button class="btn btn-outline" id="bib-next-ch" ${ch >= totalChapters ? 'disabled' : ''}>Próximo Capítulo →</button>
       </div>
     `;
+
+    bindBibleSubTabs(root);
 
     root.querySelector('#bib-book-btn').onclick = () => {
       openBibleSelectorModal((pickedId) => {
@@ -5337,6 +5566,7 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
           <p style="font-size:16px;line-height:1.55;margin:0 0 16px;">"${esc(verseObj.text)}"</p>
           <div style="display:flex;flex-direction:column;gap:8px;">
             <button class="btn btn-purple" id="va-theologian">🧠 Estudar Exegese Profunda com Teólogo IA</button>
+            <button class="btn btn-outline" id="va-lexicon">📜 Pesquisar Originais no Léxico (Heb/Ara/Gre)</button>
             <button class="btn btn-gold" id="va-speak">🔊 Ouvir a partir deste versículo</button>
             <button class="btn btn-primary" id="va-insert">＋ Inserir em Novo Sermão / Esboço</button>
             <button class="btn btn-whatsapp" id="va-wa">💬 Enviar no WhatsApp</button>
@@ -5351,6 +5581,14 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
                 `Faça uma exegese teológica profunda de ${verseObj.reference} (${ver}): "${verseObj.text}". Traga os termos originais em Hebraico/Grego com códigos Strong, contexto histórico-gramatical, referências bíblicas cruzadas e aplicação pastoral para o púlpito.`,
                 { autoSubmit: true }
               );
+            };
+            sheet.querySelector('#va-lexicon').onclick = () => {
+              closeModal();
+              if (window.PregadorStudy) {
+                window.PregadorStudy.openLexiconWithQuery(verseObj.reference);
+              }
+              state.bible.subTab = 'lexicon';
+              renderMain();
             };
             sheet.querySelector('#va-speak').onclick = () => {
               closeModal();
@@ -7286,6 +7524,9 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
                             🧠 Memorizar
                           </button>
                         ` : ''}
+                        <button class="btn btn-xs btn-primary" data-msg-speak="${esc(m.id)}" title="Ouvir esta resposta em Voz Humana Neural HD">
+                          🔊 Ouvir (Voz HD)
+                        </button>
                         <button class="btn btn-xs btn-outline" data-msg-copy="${esc(m.id)}" title="Copiar estudo completo">
                           📋 Copiar
                         </button>
@@ -7576,6 +7817,14 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
           renderChrome();
           renderMain();
         }
+      };
+    });
+
+    root.querySelectorAll('[data-msg-speak]').forEach((btn) => {
+      btn.onclick = () => {
+        const msg = sess.messages.find((x) => x.id === btn.dataset.msgSpeak);
+        if (!msg) return;
+        speakStudyAudio(msg.text, { mode: 'narration', key: `theo:${msg.id}`, btnEl: btn });
       };
     });
 
@@ -8349,6 +8598,10 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
       state.theologian.sessions = storedAiChats;
       state.theologian.activeSessionId = storedAiChats[0].id;
     }
+    const storedCustomLex = readStoreSync(KEYS.CUSTOM_LEXICON);
+    if (Array.isArray(storedCustomLex) && storedCustomLex.length > 0) {
+      state.bible.customLexicon = storedCustomLex;
+    }
 
     // Carrega Usuários e Trilha de Auditoria
     const storedUsers = readStoreSync(KEYS.USERS);
@@ -8415,6 +8668,13 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
         state.theologian.sessions = idbChats;
         state.theologian.activeSessionId = idbChats[0].id;
         writeStore(KEYS.AI_CHATS, idbChats);
+      }
+    }
+    if (!localStorage.getItem(KEYS.CUSTOM_LEXICON)) {
+      const idbLex = await readIdbFallback(KEYS.CUSTOM_LEXICON);
+      if (Array.isArray(idbLex) && idbLex.length > 0) {
+        state.bible.customLexicon = idbLex;
+        writeStore(KEYS.CUSTOM_LEXICON, idbLex);
       }
     }
 

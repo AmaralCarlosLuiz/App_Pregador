@@ -1,15 +1,18 @@
-const CACHE_NAME = 'pregador-pro-web-v20261203_4';
+const CACHE_NAME = 'pregador-pro-web-v20261203_5';
 
 const SHELL_ASSETS = [
   './',
   'index.html',
   'styles.css',
   'sourceProtection.js',
+  'biblicalStudy.js',
   'app.js',
   'manifest.json',
   'favicon.png',
   'apple-touch-icon.png',
-  'data/templates_150.json'
+  'data/templates_150.json',
+  'data/biblical_lexicon.json',
+  'data/biblical_context.json'
 ];
 
 const BIBLE_ASSETS = [
