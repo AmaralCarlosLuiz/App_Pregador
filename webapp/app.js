@@ -8228,11 +8228,12 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
     const diag = getViewportDiagnostics();
     const scalePref = state.settings.displayScale || 'auto';
     const isFs = Boolean(document.fullscreenElement);
+    const canFs = Boolean(document.documentElement.requestFullscreen) && diag.w >= 640;
 
     pop.innerHTML = `
       <div class="dp-head">
         <div>
-          <div class="dp-title">📐 Exibição & Modo Projeção</div>
+          <div class="dp-title">📐 Exibição & Auto-Resize</div>
           <div class="dp-diag">${diag.w}×${diag.h}px • DPR ${diag.dpr} • ${esc(diag.label)}</div>
         </div>
         <button class="icon-btn-ghost" id="dp-close-btn" aria-label="Fechar">✕</button>
@@ -8261,12 +8262,16 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
       </div>
 
       <div class="dp-footer">
-        <button class="btn btn-xs btn-outline" id="dp-fullscreen-btn" style="flex:1;">
-          ${isFs ? '🗗 Sair Tela Cheia' : '⛶ Tela Cheia'}
-        </button>
+        ${canFs ? `
+          <button class="btn btn-xs btn-outline" id="dp-fullscreen-btn" style="flex:1;">
+            ${isFs ? '🗗 Sair Tela Cheia' : '⛶ Tela Cheia'}
+          </button>
+        ` : `
+          <span style="flex:1;font-size:11.5px;color:var(--green);font-weight:700;">✓ Auto-Resize ativo (${diag.w}px)</span>
+        `}
         <button class="btn btn-xs btn-outline" id="dp-reset-btn">↺ Reset</button>
       </div>
-      <div class="dp-hint">Atalhos: <strong>Alt + P</strong> (Projeção) • <strong>Ctrl + B</strong> (Menu)</div>
+      ${diag.isDesktopBand ? `<div class="dp-hint">Atalhos: <strong>Alt + P</strong> (Projeção) • <strong>Ctrl + B</strong> (Menu)</div>` : ''}
     `;
 
     pop.querySelector('#dp-close-btn').onclick = closeDisplayPopover;
@@ -8275,7 +8280,7 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
         state.settings.displayMode = btn.dataset.dpMode;
         applyDisplayMode({ save: true });
         if (btn.dataset.dpMode === 'projector') {
-          showToast('📽️ Modo Projeção / Auditório ativado (Alto Contraste + Menu Gaveta).', 'success');
+          showToast('📽️ Modo Projeção / Auditório ativado (Alto Contraste).', 'success');
         }
       };
     });
@@ -8286,10 +8291,13 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
         applyDisplayMode({ save: true });
       };
     });
-    pop.querySelector('#dp-fullscreen-btn').onclick = () => {
-      toggleFullscreenSmart();
-      setTimeout(() => renderDisplayPopover(), 200);
-    };
+    const fsBtn = pop.querySelector('#dp-fullscreen-btn');
+    if (fsBtn) {
+      fsBtn.onclick = () => {
+        toggleFullscreenSmart();
+        setTimeout(() => renderDisplayPopover(), 200);
+      };
+    }
     pop.querySelector('#dp-reset-btn').onclick = () => {
       state.settings.displayMode = 'auto';
       state.settings.displayScale = 'auto';

@@ -500,12 +500,14 @@ button {
   justify-content: center;
   gap: 8px;
   min-height: 46px;
-  padding: 10px 18px;
+  padding: 10px 16px;
   border-radius: 12px;
   font-size: 15px;
   font-weight: 700;
   transition: transform 0.1s ease, opacity 0.15s ease, background 0.15s ease;
   white-space: nowrap;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .btn:active {
@@ -3427,36 +3429,64 @@ body.theme-light .tag-blue {
    PADRÃO MULTI-TELA & MODO PROJEÇÃO / AUDITÓRIO (ALT + P)
    ========================================================================== */
 
-/* 1. CSS Container Queries Reais (@container main) — Reagem ao espaço útil real */
+/* 1. CSS Container Queries Reais (@container main) — Auto-Resize Blindado */
 .kpi-grid {
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.kpi-card {
+  min-width: 0;
 }
 @container main (min-width: 700px) {
   .kpi-grid {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
 .quick-actions {
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
 }
-@container main (min-width: 560px) {
-  .quick-actions {
-    grid-template-columns: repeat(3, 1fr);
+
+.quick-actions .btn {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  gap: 6px;
+  font-size: clamp(13px, 3.2cqi, 15px);
+  line-height: 1.25;
+  white-space: normal;
+  text-align: center;
+  word-break: break-word;
+}
+
+/* Mobile (< 560px): Botão destaque Teólogo IA em largura total + grade 2×2 simétrica (zero botão órfão e zero corte) */
+@container main (max-width: 559px) {
+  .quick-actions #qa-theologian {
+    grid-column: 1 / -1;
+    order: -1;
+    min-height: 48px;
+    font-size: clamp(14px, 3.6cqi, 16px);
   }
 }
-@container main (min-width: 820px) {
+
+@container main (min-width: 560px) {
   .quick-actions {
-    grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container main (min-width: 860px) {
+  .quick-actions {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
 
 .library-split {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
 }
 @container main (min-width: 820px) {
   .library-split {
-    grid-template-columns: 360px 1fr;
+    grid-template-columns: 360px minmax(0, 1fr);
     gap: 20px;
   }
 }
@@ -3471,7 +3501,7 @@ body.theme-light .tag-blue {
   #tpl-list.sermon-list,
   #dash-recent-list.sermon-list {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
     gap: 14px;
     align-items: start;
   }
@@ -3479,7 +3509,7 @@ body.theme-light .tag-blue {
 
 @container main (min-width: 540px) {
   .form-grid-2 {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -3487,7 +3517,7 @@ body.theme-light .tag-blue {
   .theo-starters-grid,
   .theo-cards-grid,
   .theo-mem-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -3495,7 +3525,7 @@ body.theme-light .tag-blue {
   .theo-starters-grid,
   .theo-cards-grid,
   .theo-mem-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -3608,10 +3638,13 @@ body.theme-light .tag-blue {
 
 .display-popover {
   position: fixed;
-  top: 58px;
-  right: 16px;
+  top: calc(64px + var(--safe-top));
+  left: 12px;
+  right: 12px;
+  margin: 0 auto;
   z-index: 60;
-  width: min(330px, calc(100vw - 24px));
+  width: auto;
+  max-width: 360px;
   background: var(--bg-elevated);
   border: 1.5px solid var(--border-strong);
   border-radius: 16px;
@@ -3620,6 +3653,16 @@ body.theme-light .tag-blue {
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   animation: dpFadeIn 0.16s ease;
+}
+
+@media (min-width: 860px) {
+  .display-popover {
+    top: 58px;
+    left: auto;
+    right: 18px;
+    margin: 0;
+    width: 336px;
+  }
 }
 
 .dp-head {
