@@ -8824,98 +8824,229 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
     if (!authEl) return;
     authEl.classList.remove('hidden');
 
+    // Brasão vetorial bíblico exclusivo (Escudo + Bíblia Aberta + Luz da Palavra) com IDs únicos (Safari-safe)
+    const crestSvg = (cls = 'auth-crest-svg', uid = 'a') => `
+      <svg class="${cls}" viewBox="0 0 80 88" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="ppShieldGrad_${uid}" x1="10" y1="6" x2="70" y2="82" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="var(--gold, #f59e0b)"/>
+            <stop offset="52%" stop-color="var(--primary, #3b82f6)"/>
+            <stop offset="100%" stop-color="#1e3a8a"/>
+          </linearGradient>
+          <linearGradient id="ppGoldRim_${uid}" x1="40" y1="2" x2="40" y2="86" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#fde68a"/>
+            <stop offset="50%" stop-color="#f59e0b"/>
+            <stop offset="100%" stop-color="#b45309"/>
+          </linearGradient>
+        </defs>
+        <path d="M40 4L72 15.5V43.5C72 63.5 58.2 78.8 40 84C21.8 78.8 8 63.5 8 43.5V15.5L40 4Z" fill="url(#ppShieldGrad_${uid})" stroke="url(#ppGoldRim_${uid})" stroke-width="2.6"/>
+        <path d="M40 10L66 19.4V43.2C66 59.6 54.6 72.4 40 77.2C25.4 72.4 14 59.6 14 43.2V19.4L40 10Z" fill="rgba(7, 11, 20, 0.34)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+        <!-- Cruz de Luz Sutil ao Topo -->
+        <path d="M40 19V33M34.5 24.5H45.5" stroke="#fde68a" stroke-width="2.4" stroke-linecap="round"/>
+        <!-- Bíblia Aberta Central -->
+        <path d="M22 40.5C27.5 38.5 34 39.2 40 42.5C46 39.2 52.5 38.5 58 40.5V59.5C52.5 57.5 46 58.2 40 61.5C34 58.2 27.5 57.5 22 59.5V40.5Z" fill="rgba(255,255,255,0.96)" stroke="#fde68a" stroke-width="1.4" stroke-linejoin="round"/>
+        <path d="M40 42.5V61.5" stroke="#d97706" stroke-width="1.8"/>
+        <path d="M26 46H35.5M26 50.5H35.5M26 55H33.5M44.5 46H54M44.5 50.5H54M46.5 55H54" stroke="#64748b" stroke-width="1.3" stroke-linecap="round" opacity="0.65"/>
+      </svg>
+    `;
+
     authEl.innerHTML = `
-      <div class="auth-container">
-        <!-- Coluna Esquerda (Showcase Desktop) -->
-        <div class="auth-showcase">
-          <div class="auth-badge-pill">🛡️ AMBIENTE EXCLUSIVO PARA MINISTROS & OBREIROS</div>
-          <div class="auth-brand-row">
-            <div class="auth-logo-box">📖</div>
-            <div>
-              <div style="display:flex;align-items:center;gap:8px;">
-                <span style="font-size:32px;font-weight:900;letter-spacing:-0.8px;">Pregador</span>
-                <span class="gold-pill" style="font-size:13px;padding:3px 9px;">PRO</span>
+      <div class="auth-split-shell">
+        <!-- ================================================================ -->
+        <!-- COLUNA ESQUERDA (50%): BRANDING BÍBLICO & PROPÓSITO (Desktop)    -->
+        <!-- ================================================================ -->
+        <aside class="auth-brand-panel" aria-label="Apresentação Pregador Pro">
+          <div class="auth-orb auth-orb-primary" aria-hidden="true"></div>
+          <div class="auth-orb auth-orb-gold" aria-hidden="true"></div>
+          <div class="auth-dot-pattern" aria-hidden="true"></div>
+
+          <div class="auth-brand-inner">
+            <!-- Tag Institucional Pulsante -->
+            <div class="auth-live-pill">
+              <span class="auth-pulse-dot" aria-hidden="true"></span>
+              <span>BANCADA HOMILÉTICA • ESTUDO PROFUNDO DA PALAVRA</span>
+            </div>
+
+            <!-- Header de Marca: Brasão à Esquerda + Tipografia Outfit -->
+            <div class="auth-brand-header">
+              <div class="auth-crest-wrap">
+                <div class="auth-crest-glow" aria-hidden="true"></div>
+                ${crestSvg('auth-crest-svg', 'left')}
               </div>
-              <div style="font-size:14px;color:#94a3b8;">Bancada Homilética & Bíblica Offline-First</div>
+              <div class="auth-brand-titles">
+                <h2 class="auth-system-name">
+                  <span>Pregador </span><span class="auth-system-accent">Pro</span>
+                </h2>
+                <p class="auth-system-sub">EXEGESE BÍBLICA • LÍNGUAS ORIGINAIS • PÚLPITO</p>
+              </div>
+            </div>
+
+            <!-- Linha de Luz Neon Centralizada (Padrão HSF na Paleta Atual) -->
+            <div class="auth-neon-divider" aria-hidden="true"></div>
+
+            <!-- Slogan de Impacto Bíblico -->
+            <div class="auth-slogan-block">
+              <h1 class="auth-slogan-title">Profundidade na Palavra, Excelência no Púlpito</h1>
+              <p class="auth-slogan-sub">
+                Prepare mensagens expositivas com rigor exegético em Hebraico, Aramaico e Grego Koiné, Atlas Bíblico HD e Inteligência Teológica Autodidata.
+              </p>
+            </div>
+
+            <!-- Composição Visual 16:9 do Estúdio Bíblico com Perspectiva 3D -->
+            <div class="auth-visual-stage">
+              <div class="auth-visual-halo" aria-hidden="true"></div>
+              <div class="auth-visual-frame">
+                <div class="auth-visual-top-bar">
+                  <span class="auth-visual-chip">📖 6 Traduções Offline</span>
+                  <span class="auth-visual-chip">📜 Heb / Ara / Gre</span>
+                  <span class="auth-visual-chip">🗺️ Atlas HD + GPS</span>
+                </div>
+                <div class="auth-visual-scripture">
+                  <div class="auth-orig-row">
+                    <span dir="rtl" class="auth-orig-heb">בְּרֵאשִׁית בָּרָא אֱלֹהִים</span>
+                    <span class="auth-orig-sep">•</span>
+                    <span class="auth-orig-gre">Ἐν ἀρχῇ ἦν ὁ λόγος</span>
+                  </div>
+                  <div class="auth-visual-verse">
+                    "Procura apresentar-te a Deus aprovado, como obreiro que não tem de que se envergonhar, que maneja bem a palavra da verdade."
+                  </div>
+                  <div class="auth-visual-ref">— 2 Timóteo 2:15</div>
+                </div>
+                <div class="auth-visual-metrics">
+                  <div class="auth-vmetric"><strong>150+</strong><span>Modelos</span></div>
+                  <div class="auth-vmetric"><strong>Voz HD</strong><span>Neural</span></div>
+                  <div class="auth-vmetric"><strong>Teólogo IA</strong><span>Autodidata</span></div>
+                  <div class="auth-vmetric"><strong>Nuvem</strong><span>Supabase</span></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Card Glassmorphism "Sobre o Pregador Pro" -->
+            <div class="auth-about-glass">
+              <h3 class="auth-about-title">📖 Sobre o Pregador Pro</h3>
+              <p class="auth-about-text">
+                Desenvolvido para pastores, pregadores e estudiosos comprometidos com a fidelidade às Escrituras Sagradas. Reúne leitura bíblica comparada 100% offline, dicionário e tradutor interlinear nos idiomas originais, geografia e arqueologia bíblica em alta resolução, assistente teológico evolutivo e Modo Púlpito com sincronização contínua.
+              </p>
             </div>
           </div>
-          <h2 style="margin:4px 0;font-size:24px;font-weight:800;line-height:1.3;">
-            Prepare, estruture e ministre sermões com excelência teológica.
-          </h2>
-          <div class="auth-feature-item">
-            <div class="auth-feature-ico">📚</div>
-            <div>
-              <strong style="font-size:14.5px;">6 Traduções Bíblicas 100% Offline</strong>
-              <div style="font-size:13px;color:#94a3b8;">ARC, ARA, NAA, NVI, ACF e King James 1611 com comparador simultâneo e vozes RJ.</div>
-            </div>
+        </aside>
+
+        <!-- ================================================================ -->
+        <!-- COLUNA DIREITA (50%): PAINEL DE AUTENTICAÇÃO CLEAN & PREMIUM     -->
+        <!-- ================================================================ -->
+        <main class="auth-form-panel">
+          <div class="auth-form-wrap">
+            <form id="auth-login-form" class="auth-card-pro" autocomplete="on" novalidate>
+              <!-- Borda Decorativa Tricolor Superior (Na Paleta Atual) -->
+              <div class="auth-card-topbar" aria-hidden="true"></div>
+
+              <!-- Cabeçalho do Card com Brasão Centralizado + Hover 3D -->
+              <div class="auth-card-head">
+                <div class="auth-card-emblem">
+                  <div class="auth-card-emblem-halo" aria-hidden="true"></div>
+                  ${crestSvg('auth-card-crest-svg', 'card')}
+                </div>
+                <div class="auth-card-brand-mobile">Pregador <span>Pro</span></div>
+                <h1 class="auth-card-title">Boas-vindas</h1>
+                <p class="auth-card-desc">ACESSE SEU ESTÚDIO DE ESTUDO DA PALAVRA</p>
+              </div>
+
+              <div id="auth-error-msg" class="auth-error-box hidden" role="alert"></div>
+
+              <!-- Campo: E-mail de Acesso -->
+              <div class="auth-field-group">
+                <label for="auth-email" class="auth-field-label">E-mail de Acesso</label>
+                <div class="auth-input-wrap">
+                  <span class="auth-input-icon" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="2" y="4" width="20" height="16" rx="2"/>
+                      <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
+                    </svg>
+                  </span>
+                  <input
+                    id="auth-email"
+                    type="email"
+                    class="auth-input-pro"
+                    placeholder="seuemail@exemplo.com"
+                    value="${esc(state.profile.email || 'carlosluizamaral@gmail.com')}"
+                    autocomplete="username"
+                    required
+                  >
+                </div>
+              </div>
+
+              <!-- Campo: Senha -->
+              <div class="auth-field-group">
+                <label for="auth-password" class="auth-field-label">Senha</label>
+                <div class="auth-input-wrap">
+                  <span class="auth-input-icon" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                      <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                    </svg>
+                  </span>
+                  <input
+                    id="auth-password"
+                    type="password"
+                    class="auth-input-pro auth-input-has-eye"
+                    placeholder="••••••••"
+                    autocomplete="current-password"
+                    required
+                  >
+                  <button type="button" id="auth-toggle-pass" class="auth-eye-btn" title="Mostrar/Ocultar senha" aria-label="Mostrar ou ocultar senha">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/>
+                      <circle cx="12" cy="12" r="3"/>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Persistência & Segurança -->
+              <div class="auth-remember-row">
+                <label class="auth-check-label">
+                  <input id="auth-remember" type="checkbox" checked>
+                  <span>Manter conectado neste dispositivo</span>
+                </label>
+              </div>
+
+              <div class="auth-info-pill">
+                <span aria-hidden="true">🛡️</span>
+                <span>Acesso seguro com sessão persistente e sincronização automática do acervo em nuvem.</span>
+              </div>
+
+              <!-- Botão Primário 48px com Animação Tátil -->
+              <button type="submit" id="auth-submit-btn" class="auth-submit-pro">
+                <span>Entrar no Estúdio da Palavra</span>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>
+                </svg>
+              </button>
+
+              <div class="auth-card-foot">
+                <em>"Lâmpada para os meus pés é a tua palavra, e luz para o meu caminho."</em>
+                <span>— Salmos 119:105</span>
+              </div>
+            </form>
+
+            <!-- Rodapé Institucional Limpo -->
+            <footer class="auth-footer-legal">
+              <div class="auth-footer-tagline">Pregador Pro — Bancada Homilética &amp; Estudo Profundo das Escrituras</div>
+              <div class="auth-footer-copy">© 2026 • Desenvolvido por Carlos Luiz Amaral</div>
+            </footer>
           </div>
-          <div class="auth-feature-item">
-            <div class="auth-feature-ico">✨</div>
-            <div>
-              <strong style="font-size:14.5px;">Assistente Homilético Gemini Pro & 150 Modelos</strong>
-              <div style="font-size:13px;color:#94a3b8;">Esboços completos de 5 tópicos com exegese, léxico grego/hebraico e aplicação.</div>
-            </div>
-          </div>
-          <div class="auth-feature-item">
-            <div class="auth-feature-ico">🎤</div>
-            <div>
-              <strong style="font-size:14.5px;">Modo Púlpito com Sincronização em Nuvem Supabase</strong>
-              <div style="font-size:13px;color:#94a3b8;">Teleprompter inteligente, alto contraste e sincronização Trabalho ↔ Casa ↔ iPhone.</div>
-            </div>
-          </div>
-          <div class="auth-quote-box">
-            <em>"Procura apresentar-te a Deus aprovado, como obreiro que não tem de que se envergonhar, que maneja bem a palavra da verdade."</em>
-            <div style="margin-top:6px;font-weight:800;color:#fbbf24;font-size:12.5px;">— 2 Timóteo 2:15</div>
-          </div>
-        </div>
-
-        <!-- Card de Login -->
-        <div>
-          <div class="auth-mobile-header">
-            <div class="auth-logo-box" style="margin-bottom:12px;">📖</div>
-            <div style="display:flex;align-items:center;gap:8px;justify-content:center;">
-              <span style="font-size:26px;font-weight:900;">Pregador</span>
-              <span class="gold-pill">PRO</span>
-            </div>
-            <div style="font-size:13px;color:#94a3b8;margin-top:4px;">Plataforma Homilética & Exegética de Alta Performance</div>
-          </div>
-
-          <form id="auth-login-form" class="auth-card" autocomplete="on">
-            <h1 style="margin:0 0 6px;font-size:22px;font-weight:800;">Acesso à Plataforma</h1>
-            <p style="margin:0 0 20px;font-size:13.5px;color:#94a3b8;">Entre com suas credenciais para acessar seu acervo homilético</p>
-
-            <div id="auth-error-msg" class="auth-error-box hidden"></div>
-
-            <label class="editor-section-label" style="color:#cbd5e1;">E-mail de Acesso</label>
-            <div class="auth-input-wrap" style="margin-bottom:16px;">
-              <input id="auth-email" type="email" class="input-field" placeholder="seuemail@exemplo.com" value="${esc(state.profile.email || 'carlosluizamaral@gmail.com')}" required>
-            </div>
-
-            <label class="editor-section-label" style="color:#cbd5e1;">Senha</label>
-            <div class="auth-input-wrap" style="margin-bottom:14px;">
-              <input id="auth-password" type="password" class="input-field" placeholder="Digite sua senha" required>
-              <button type="button" id="auth-toggle-pass" class="auth-eye-btn" title="Mostrar/Ocultar senha">👁️</button>
-            </div>
-
-            <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#cbd5e1;cursor:pointer;margin-bottom:20px;">
-              <input id="auth-remember" type="checkbox" checked style="width:18px;height:18px;accent-color:#3b82f6;">
-              <span>Manter conectado neste dispositivo</span>
-            </label>
-
-            <button type="submit" id="auth-submit-btn" class="btn btn-primary btn-block" style="min-height:50px;font-size:15.5px;font-weight:800;">
-              🔐 Entrar na Plataforma
-            </button>
-          </form>
-        </div>
+        </main>
       </div>
     `;
 
     const passInp = authEl.querySelector('#auth-password');
     const toggleBtn = authEl.querySelector('#auth-toggle-pass');
+    const eyeOpenSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+    const eyeOffSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>';
     toggleBtn.onclick = () => {
       const isPass = passInp.type === 'password';
       passInp.type = isPass ? 'text' : 'password';
-      toggleBtn.textContent = isPass ? '🙈' : '👁️';
+      toggleBtn.innerHTML = isPass ? eyeOffSvg : eyeOpenSvg;
     };
 
     const form = authEl.querySelector('#auth-login-form');
