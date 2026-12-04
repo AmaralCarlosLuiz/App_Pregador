@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pregador-pro-web-v20261204_4';
+const CACHE_NAME = 'pregador-pro-web-v20261204_5';
 
 const SHELL_ASSETS = [
   './',
