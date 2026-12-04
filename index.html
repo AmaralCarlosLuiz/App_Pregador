@@ -9,19 +9,19 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Pregador Pro">
+  <meta name="apple-mobile-web-app-title" content="Bússola Bíblica">
   <meta name="format-detection" content="telephone=no">
   <meta name="description"
-    content="Pregador Pro — Bancada Homilética, Bíblia Sagrada e Modo Púlpito com Sincronização Real.">
+    content="Bússola Bíblica — Sistema de Exegese, Bíblia Sagrada e Modo Púlpito com Sincronização Real.">
 
-  <title>Pregador Pro</title>
+  <title>Bússola Bíblica</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
   <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="styles.css?v=20261204_8">
+  <link rel="stylesheet" href="styles.css?v=20261204_9">
 </head>
 
 <body class="theme-dark">
@@ -38,7 +38,7 @@
         <div class="auth-transition-ring-inner"></div>
         <div id="auth-transition-icon" class="auth-transition-icon">🔐</div>
       </div>
-      <div id="auth-transition-badge" class="auth-transition-badge">AUTENTICAÇÃO SEGURA • PREGADOR PRO</div>
+      <div id="auth-transition-badge" class="auth-transition-badge">AUTENTICAÇÃO SEGURA • BÚSSOLA BÍBLICA</div>
       <h2 id="auth-transition-title" class="auth-transition-title">Autenticando Acesso Ministerial</h2>
       <p id="auth-transition-step" class="auth-transition-step">Validando credenciais e permissões ministeriais...</p>
       <div class="auth-transition-progress-track">
@@ -63,8 +63,8 @@
           <div class="brand-badge">
             <span class="brand-icon" aria-hidden="true">📖</span>
             <div>
-              <div class="brand-title">Pregador <span class="gold-pill">PRO</span></div>
-              <div class="brand-sub">Bancada Homilética</div>
+              <div class="brand-title">Bússola <span class="gold-pill">BÍBLICA</span></div>
+              <div class="brand-sub">Sistema de Exegese &amp; Púlpito</div>
             </div>
           </div>
           <button id="sidebar-toggle-btn" class="sidebar-toggle-btn" title="Ocultar Barra Lateral (Ctrl + B)"
@@ -108,7 +108,7 @@
       <header id="mobile-topbar" class="mobile-topbar">
         <div class="topbar-left">
           <span class="topbar-logo">📖</span>
-          <span class="topbar-title" id="topbar-title">Pregador Pro</span>
+          <span class="topbar-title" id="topbar-title">Bússola Bíblica</span>
         </div>
         <div class="topbar-actions">
           <span id="mobile-sync-badge" class="mini-badge">Pronto</span>
@@ -164,15 +164,15 @@
         }
       });
       window.addEventListener('load', function () {
-        navigator.serviceWorker.register('sw.js?v=20261204_8').then(function (reg) {
+        navigator.serviceWorker.register('sw.js?v=20261204_9').then(function (reg) {
           try { reg.update(); } catch (_) { }
         }).catch(function () { });
       });
     }
   </script>
-  <script src="sourceProtection.js?v=20261204_8" defer></script>
-  <script src="biblicalStudy.js?v=20261204_8" defer></script>
-  <script src="app.js?v=20261204_8" defer></script>
+  <script src="sourceProtection.js?v=20261204_9" defer></script>
+  <script src="biblicalStudy.js?v=20261204_9" defer></script>
+  <script src="app.js?v=20261204_9" defer></script>
 </body>
 
 </html>

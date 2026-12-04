@@ -2831,7 +2831,7 @@
           .join('\n')
       : '';
 
-    return `Você é o TEÓLOGO SÊNIOR & MENTOR EXEGÉTICO AUTODIDATA da plataforma Pregador Pro, servindo a ${prof.fullName} (${prof.ministryTitle}${prof.churchName ? ` — ${prof.churchName}` : ''}).
+    return `Você é o TEÓLOGO SÊNIOR & MENTOR EXEGÉTICO AUTODIDATA da plataforma Bússola Bíblica, servindo a ${prof.fullName} (${prof.ministryTitle}${prof.churchName ? ` — ${prof.churchName}` : ''}).
 Seu nível cognitivo atual nesta bancada é: Nível ${stage.level} (${stage.name}, ${mem.totalQueries || 0} consultas e ${ragResult?.totalMemorySize || 0} memórias teológicas consolidadas).
 
 PERFIL HERMENÊUTICO PREFERIDO DO PASTOR:
@@ -3955,7 +3955,7 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
   function printSermonPdf(sermon) {
     const area = document.getElementById('print-area');
     area.innerHTML = `
-      <div style="font-size:11px;color:#64748b;margin-bottom:6px;">PREGADOR PRO — ESBOÇO HOMILÉTICO • ${sermon.estimatedDurationMinutes} min</div>
+      <div style="font-size:11px;color:#64748b;margin-bottom:6px;">BÚSSOLA BÍBLICA — ESBOÇO HOMILÉTICO • ${sermon.estimatedDurationMinutes} min</div>
       <h1 style="margin:0 0 6px;font-size:22px;">${esc(sermon.title)}</h1>
       <div style="margin-bottom:14px;font-weight:bold;color:#1e3a8a;">Texto Base: ${esc(sermon.biblicalReference)} | ${esc(sermon.sermonType)} | ${esc(sermon.category)}</div>
       <hr>
@@ -5000,7 +5000,7 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
     // Topbar title
     const activeNav = NAV_ITEMS.find((n) => n.id === state.tab);
     document.getElementById('topbar-title').textContent =
-      state.tab === 'editor' ? 'Editor de Sermão' : activeNav ? activeNav.label : 'Pregador Pro';
+      state.tab === 'editor' ? 'Editor de Sermão' : activeNav ? activeNav.label : 'Bússola Bíblica';
 
     updateSyncIndicators();
   }
@@ -5184,7 +5184,7 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
       <section class="hero-banner">
         <div class="hero-top">
           <span class="date-chip">📅 ${esc(formatPtDate())}</span>
-          <span class="gold-pill">PREGADOR PRO</span>
+          <span class="gold-pill">BÚSSOLA BÍBLICA</span>
         </div>
         <h1 class="hero-greeting">Paz do Senhor, ${esc(state.profile.fullName)}</h1>
         <p class="hero-desc">${esc(state.profile.ministryTitle)} • ${esc(state.profile.churchName || 'Ministério Local')}</p>
@@ -6765,7 +6765,7 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
 
     root.querySelector('#prof-backup-export').onclick = () => {
       const payload = {
-        app: 'Pregador Pro',
+        app: 'Bússola Bíblica',
         exportedAt: new Date().toISOString(),
         profile: state.profile,
         sermons: state.allSermons,
@@ -8807,9 +8807,9 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
             showToast('Preencha seu nome e e-mail.', 'error');
             return;
           }
-          const subject = encodeURIComponent(`[Pregador Pro] Solicitação de Acesso - ${name}`);
+          const subject = encodeURIComponent(`[Bússola Bíblica] Solicitação de Acesso - ${name}`);
           const body = encodeURIComponent(
-            `Paz do Senhor, Pr. Carlos Luiz Amaral!\n\nSolicito a criação de usuário na plataforma Pregador Pro:\n\n• Nome: ${name}\n• E-mail: ${email}\n• Cargo Ministerial: ${role}\n• Igreja: ${church || 'Não informada'}\n`
+            `Paz do Senhor, Pr. Carlos Luiz Amaral!\n\nSolicito a criação de usuário na plataforma Bússola Bíblica:\n\n• Nome: ${name}\n• E-mail: ${email}\n• Cargo Ministerial: ${role}\n• Igreja: ${church || 'Não informada'}\n`
           );
           window.open(`mailto:carlosluizamaral@gmail.com?subject=${subject}&body=${body}`, '_blank');
           closeModal();
@@ -8824,29 +8824,72 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
     if (!authEl) return;
     authEl.classList.remove('hidden');
 
-    // Brasão vetorial bíblico exclusivo (Escudo + Bíblia Aberta + Luz da Palavra) com IDs únicos (Safari-safe)
-    const crestSvg = (cls = 'auth-crest-svg', uid = 'a') => `
-      <svg class="${cls}" viewBox="0 0 80 88" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    // Logo vetorial exclusiva: Bíblia Aberta Safira + Bússola Dourada 3D no centro + Raios de Luz (Safari-safe IDs únicos)
+    const bibleCompassLogoSvg = (cls = 'auth-crest-svg', uid = 'a') => `
+      <svg class="${cls}" viewBox="0 0 112 88" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <defs>
-          <linearGradient id="ppShieldGrad_${uid}" x1="10" y1="6" x2="70" y2="82" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="var(--gold, #f59e0b)"/>
-            <stop offset="52%" stop-color="var(--primary, #3b82f6)"/>
-            <stop offset="100%" stop-color="#1e3a8a"/>
+          <radialGradient id="bbAura_${uid}" cx="50%" cy="46%" r="50%">
+            <stop offset="0%" stop-color="#fde68a" stop-opacity="0.55"/>
+            <stop offset="55%" stop-color="#38bdf8" stop-opacity="0.22"/>
+            <stop offset="100%" stop-color="#0f172a" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="bbPageL_${uid}" x1="10" y1="22" x2="54" y2="70" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#2563eb"/>
+            <stop offset="55%" stop-color="#1e3a8a"/>
+            <stop offset="100%" stop-color="#0f172a"/>
           </linearGradient>
-          <linearGradient id="ppGoldRim_${uid}" x1="40" y1="2" x2="40" y2="86" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#fde68a"/>
+          <linearGradient id="bbPageR_${uid}" x1="102" y1="22" x2="58" y2="70" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#3b82f6"/>
+            <stop offset="55%" stop-color="#1d4ed8"/>
+            <stop offset="100%" stop-color="#0f172a"/>
+          </linearGradient>
+          <linearGradient id="bbGold_${uid}" x1="36" y1="18" x2="76" y2="66" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#fef3c7"/>
+            <stop offset="35%" stop-color="#fbbf24"/>
+            <stop offset="72%" stop-color="#d97706"/>
+            <stop offset="100%" stop-color="#92400e"/>
+          </linearGradient>
+          <linearGradient id="bbGoldBright_${uid}" x1="56" y1="20" x2="56" y2="64" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#fffbeb"/>
             <stop offset="50%" stop-color="#f59e0b"/>
             <stop offset="100%" stop-color="#b45309"/>
           </linearGradient>
+          <linearGradient id="bbRay_${uid}" x1="56" y1="4" x2="56" y2="32" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#fde68a" stop-opacity="0"/>
+            <stop offset="100%" stop-color="#fbbf24" stop-opacity="0.85"/>
+          </linearGradient>
         </defs>
-        <path d="M40 4L72 15.5V43.5C72 63.5 58.2 78.8 40 84C21.8 78.8 8 63.5 8 43.5V15.5L40 4Z" fill="url(#ppShieldGrad_${uid})" stroke="url(#ppGoldRim_${uid})" stroke-width="2.6"/>
-        <path d="M40 10L66 19.4V43.2C66 59.6 54.6 72.4 40 77.2C25.4 72.4 14 59.6 14 43.2V19.4L40 10Z" fill="rgba(7, 11, 20, 0.34)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
-        <!-- Cruz de Luz Sutil ao Topo -->
-        <path d="M40 19V33M34.5 24.5H45.5" stroke="#fde68a" stroke-width="2.4" stroke-linecap="round"/>
-        <!-- Bíblia Aberta Central -->
-        <path d="M22 40.5C27.5 38.5 34 39.2 40 42.5C46 39.2 52.5 38.5 58 40.5V59.5C52.5 57.5 46 58.2 40 61.5C34 58.2 27.5 57.5 22 59.5V40.5Z" fill="rgba(255,255,255,0.96)" stroke="#fde68a" stroke-width="1.4" stroke-linejoin="round"/>
-        <path d="M40 42.5V61.5" stroke="#d97706" stroke-width="1.8"/>
-        <path d="M26 46H35.5M26 50.5H35.5M26 55H33.5M44.5 46H54M44.5 50.5H54M46.5 55H54" stroke="#64748b" stroke-width="1.3" stroke-linecap="round" opacity="0.65"/>
+        <!-- Aura luminosa atrás da Bíblia e da Bússola -->
+        <ellipse cx="56" cy="44" rx="50" ry="36" fill="url(#bbAura_${uid})"/>
+        <!-- Raios verticais sutis saindo da Bússola (eco da arte oficial) -->
+        <path d="M47 8V25M56 3V22M65 8V25" stroke="url(#bbRay_${uid})" stroke-width="2" stroke-linecap="round"/>
+        <path d="M39 14L45 27M73 14L67 27" stroke="#38bdf8" stroke-opacity="0.65" stroke-width="1.5" stroke-linecap="round"/>
+        <!-- Capa externa / base da Bíblia Aberta -->
+        <path d="M6 68C22 61 39 62 56 71C73 62 90 61 106 68L101 74C86 68 71 69 56 77C41 69 26 68 11 74L6 68Z" fill="#0f172a" stroke="url(#bbGold_${uid})" stroke-width="1.6" stroke-linejoin="round"/>
+        <!-- Página Esquerda (Azul Safira com contornos luminosos) -->
+        <path d="M12 24C26 20 42 23 56 31V68C42 60 26 58 10 64L12 24Z" fill="url(#bbPageL_${uid})" stroke="#60a5fa" stroke-width="1.6" stroke-linejoin="round"/>
+        <!-- Página Direita (Azul Safira com contornos luminosos) -->
+        <path d="M100 24C86 20 70 23 56 31V68C70 60 86 58 102 64L100 24Z" fill="url(#bbPageR_${uid})" stroke="#93c5fd" stroke-width="1.6" stroke-linejoin="round"/>
+        <!-- Bordas douradas das folhas -->
+        <path d="M10 64C26 58 42 60 56 68C70 60 86 58 102 64" stroke="url(#bbGold_${uid})" stroke-width="1.8" stroke-linecap="round"/>
+        <!-- Linhas sutis de escritura & cartografia nas páginas -->
+        <g stroke="#bae6fd" stroke-opacity="0.45" stroke-width="1.2" stroke-linecap="round">
+          <path d="M19 32H34M18 38H31M18 44H30M18 50H32M18 55H35"/>
+          <path d="M78 32H93M81 38H94M82 44H94M80 50H94M77 55H94"/>
+        </g>
+        <!-- BÚSSOLA DOURADA 3D NO CENTRO DA BÍBLIA -->
+        <circle cx="56" cy="44" r="22.5" fill="rgba(7, 11, 20, 0.88)" stroke="url(#bbGold_${uid})" stroke-width="3.6"/>
+        <circle cx="56" cy="44" r="17.8" fill="none" stroke="#fde68a" stroke-opacity="0.55" stroke-width="1" stroke-dasharray="2 3"/>
+        <!-- Pontas diagonais da Rosa dos Ventos -->
+        <polygon points="56,44 65,35 59,44 65,53 56,47 47,53 53,44 47,35 56,41" fill="#d97706" opacity="0.9"/>
+        <!-- 4 Pontas Cardeais Principais (N, S, L, O) em Ouro 3D -->
+        <polygon points="56,23.5 60.2,40.2 56,44 51.8,40.2" fill="url(#bbGoldBright_${uid})"/>
+        <polygon points="56,64.5 60.2,47.8 56,44 51.8,47.8" fill="#d97706"/>
+        <polygon points="76.5,44 59.8,48.2 56,44 59.8,39.8" fill="#f59e0b"/>
+        <polygon points="35.5,44 52.2,48.2 56,44 52.2,39.8" fill="#fde68a"/>
+        <!-- Pivô Central Brilhante -->
+        <circle cx="56" cy="44" r="4.2" fill="#fffbeb" stroke="#b45309" stroke-width="1.4"/>
+        <circle cx="56" cy="44" r="1.6" fill="#f59e0b"/>
       </svg>
     `;
 
@@ -8855,7 +8898,7 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
         <!-- ================================================================ -->
         <!-- COLUNA ESQUERDA (50%): BRANDING BÍBLICO & PROPÓSITO (Desktop)    -->
         <!-- ================================================================ -->
-        <aside class="auth-brand-panel" aria-label="Apresentação Pregador Pro">
+        <aside class="auth-brand-panel" aria-label="Apresentação Bússola Bíblica">
           <div class="auth-orb auth-orb-primary" aria-hidden="true"></div>
           <div class="auth-orb auth-orb-gold" aria-hidden="true"></div>
           <div class="auth-dot-pattern" aria-hidden="true"></div>
@@ -8867,17 +8910,17 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
               <span>BANCADA HOMILÉTICA • ESTUDO PROFUNDO DA PALAVRA</span>
             </div>
 
-            <!-- Header de Marca: Brasão à Esquerda + Tipografia Outfit -->
+            <!-- Header de Marca: Logo Bíblia + Bússola à Esquerda + Tipografia Outfit -->
             <div class="auth-brand-header">
               <div class="auth-crest-wrap">
                 <div class="auth-crest-glow" aria-hidden="true"></div>
-                ${crestSvg('auth-crest-svg', 'left')}
+                ${bibleCompassLogoSvg('auth-crest-svg', 'left')}
               </div>
               <div class="auth-brand-titles">
                 <h2 class="auth-system-name">
-                  <span>Pregador </span><span class="auth-system-accent">Pro</span>
+                  <span>Bússola </span><span class="auth-system-accent">Bíblica</span>
                 </h2>
-                <p class="auth-system-sub">EXEGESE BÍBLICA • LÍNGUAS ORIGINAIS • PÚLPITO</p>
+                <p class="auth-system-sub">SISTEMA DE EXEGESE &amp; PÚLPITO • LÍNGUAS ORIGINAIS</p>
               </div>
             </div>
 
@@ -8892,40 +8935,26 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
               </p>
             </div>
 
-            <!-- Composição Visual 16:9 do Estúdio Bíblico com Perspectiva 3D -->
+            <!-- Composição Visual Oficial 16:9 com Perspectiva 3D, Halo e Sombreamento -->
             <div class="auth-visual-stage">
               <div class="auth-visual-halo" aria-hidden="true"></div>
-              <div class="auth-visual-frame">
-                <div class="auth-visual-top-bar">
-                  <span class="auth-visual-chip">📖 6 Traduções Offline</span>
-                  <span class="auth-visual-chip">📜 Heb / Ara / Gre</span>
-                  <span class="auth-visual-chip">🗺️ Atlas HD + GPS</span>
-                </div>
-                <div class="auth-visual-scripture">
-                  <div class="auth-orig-row">
-                    <span dir="rtl" class="auth-orig-heb">בְּרֵאשִׁית בָּרָא אֱלֹהִים</span>
-                    <span class="auth-orig-sep">•</span>
-                    <span class="auth-orig-gre">Ἐν ἀρχῇ ἦν ὁ λόγος</span>
-                  </div>
-                  <div class="auth-visual-verse">
-                    "Procura apresentar-te a Deus aprovado, como obreiro que não tem de que se envergonhar, que maneja bem a palavra da verdade."
-                  </div>
-                  <div class="auth-visual-ref">— 2 Timóteo 2:15</div>
-                </div>
-                <div class="auth-visual-metrics">
-                  <div class="auth-vmetric"><strong>150+</strong><span>Modelos</span></div>
-                  <div class="auth-vmetric"><strong>Voz HD</strong><span>Neural</span></div>
-                  <div class="auth-vmetric"><strong>Teólogo IA</strong><span>Autodidata</span></div>
-                  <div class="auth-vmetric"><strong>Nuvem</strong><span>Supabase</span></div>
-                </div>
+              <div class="auth-visual-image-frame">
+                <img
+                  src="assets/bussola_biblica_hero.jpg"
+                  alt="Bússola Bíblica — Sistema de Exegese e Púlpito"
+                  class="auth-visual-img"
+                  loading="eager"
+                  decoding="async"
+                >
+                <div class="auth-visual-vignette" aria-hidden="true"></div>
               </div>
             </div>
 
-            <!-- Card Glassmorphism "Sobre o Pregador Pro" -->
+            <!-- Card Glassmorphism "Sobre a Bússola Bíblica" -->
             <div class="auth-about-glass">
-              <h3 class="auth-about-title">📖 Sobre o Pregador Pro</h3>
+              <h3 class="auth-about-title">📖 Sobre a Bússola Bíblica</h3>
               <p class="auth-about-text">
-                Desenvolvido para pastores, pregadores e estudiosos comprometidos com a fidelidade às Escrituras Sagradas. Reúne leitura bíblica comparada 100% offline, dicionário e tradutor interlinear nos idiomas originais, geografia e arqueologia bíblica em alta resolução, assistente teológico evolutivo e Modo Púlpito com sincronização contínua.
+                Desenvolvida para pastores, pregadores e estudiosos comprometidos com a fidelidade às Escrituras Sagradas. Reúne leitura bíblica comparada 100% offline, dicionário e tradutor interlinear nos idiomas originais, geografia e arqueologia bíblica em alta resolução, assistente teológico evolutivo e Modo Púlpito com sincronização contínua.
               </p>
             </div>
           </div>
@@ -8940,13 +8969,13 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
               <!-- Borda Decorativa Tricolor Superior (Na Paleta Atual) -->
               <div class="auth-card-topbar" aria-hidden="true"></div>
 
-              <!-- Cabeçalho do Card com Brasão Centralizado + Hover 3D -->
+              <!-- Cabeçalho do Card com Logo Bíblia + Bússola Centralizada + Hover 3D -->
               <div class="auth-card-head">
                 <div class="auth-card-emblem">
                   <div class="auth-card-emblem-halo" aria-hidden="true"></div>
-                  ${crestSvg('auth-card-crest-svg', 'card')}
+                  ${bibleCompassLogoSvg('auth-card-crest-svg', 'card')}
                 </div>
-                <div class="auth-card-brand-mobile">Pregador <span>Pro</span></div>
+                <div class="auth-card-brand-mobile">Bússola <span>Bíblica</span></div>
                 <h1 class="auth-card-title">Boas-vindas</h1>
                 <p class="auth-card-desc">ACESSE SEU ESTÚDIO DE ESTUDO DA PALAVRA</p>
               </div>
@@ -9031,7 +9060,7 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
 
             <!-- Rodapé Institucional Limpo -->
             <footer class="auth-footer-legal">
-              <div class="auth-footer-tagline">Pregador Pro — Bancada Homilética &amp; Estudo Profundo das Escrituras</div>
+              <div class="auth-footer-tagline">Bússola Bíblica — Sistema de Exegese &amp; Púlpito</div>
               <div class="auth-footer-copy">© 2026 • Desenvolvido por Carlos Luiz Amaral</div>
             </footer>
           </div>
