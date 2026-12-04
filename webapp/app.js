@@ -2662,13 +2662,16 @@
   }
 
   function saveTheologianSessions() {
-    // Mantém até 30 conversas mais recentes com até 40 mensagens cada
-    const trimmed = (state.theologian.sessions || []).slice(0, 30).map((sess) => ({
-      ...sess,
-      messages: (sess.messages || []).slice(-40),
-    }));
-    state.theologian.sessions = trimmed;
-    writeStore(KEYS.AI_CHATS, trimmed);
+    // Mantém até 30 conversas mais recentes com até 40 mensagens cada PRESERVANDO a referência viva dos objetos
+    if (!Array.isArray(state.theologian.sessions)) state.theologian.sessions = [];
+    if (state.theologian.sessions.length > 30) {
+      state.theologian.sessions.length = 30;
+    }
+    state.theologian.sessions.forEach((s) => {
+      if (!Array.isArray(s.messages)) s.messages = [];
+      else if (s.messages.length > 40) s.messages.splice(0, s.messages.length - 40);
+    });
+    writeStore(KEYS.AI_CHATS, state.theologian.sessions);
   }
 
   function mergeRemoteAiMemory(remoteMem) {
@@ -3371,6 +3374,10 @@ Retorne ESTRITAMENTE um JSON válido:
     }
 
     const sess = getOrCreateActiveTheologianSession();
+    const activeSessId = sess.id;
+    const getLiveSession = () =>
+      (state.theologian.sessions || []).find((s) => s.id === activeSessId) || sess;
+
     if (!reuseLastUserMsg) {
       if (sess.messages.length === 0) {
         sess.title = question.slice(0, 62) + (question.length > 62 ? '...' : '');
@@ -3461,6 +3468,7 @@ Retorne ESTRITAMENTE um JSON válido:
 
       const finalText = (res.success && res.text ? res.text : latestStreamText || '').trim();
       const usedMod = res.usedModel || state.theologian.streamingModel || sanitizeActiveGeminiModel();
+      const liveSess = getLiveSession();
 
       if (finalText) {
         const assistantMsg = {
@@ -3474,8 +3482,8 @@ Retorne ESTRITAMENTE um JSON válido:
           feedback: null,
           timestamp: new Date().toISOString(),
         };
-        sess.messages.push(assistantMsg);
-        sess.updatedAt = new Date().toISOString();
+        liveSess.messages.push(assistantMsg);
+        liveSess.updatedAt = new Date().toISOString();
 
         state.aiMemory.totalQueries = (state.aiMemory.totalQueries || 0) + 1;
         state.aiMemory.xp = (state.aiMemory.xp || 0) + 5;
@@ -3495,18 +3503,19 @@ Retorne ESTRITAMENTE um JSON válido:
           });
         }
       } else if (!res.aborted) {
-        sess.messages.push({
+        liveSess.messages.push({
           id: uuid(),
           role: 'assistant',
           isError: true,
-          text: `⚠️ **Não foi possível concluir a consulta na Google AI.**\n\nMotivo técnico: \`${res.error || 'Falha de conectividade ou chave inválida'}\`\n\nClique em **✨ ${sanitizeActiveGeminiModel()}** no topo para testar sua chave ou clique em **⚡ Responder Agora** abaixo.`,
+          text: `⚠️ **Não foi possível concluir a consulta na Google AI.**\n\nMotivo técnico: \`${res.error || 'Falha de conectividade ou chave inválida'}\`\n\nClique em **✨ ${sanitizeActiveGeminiModel()}** no topo para testar sua chave ou clique em **⚡ Gerar Resposta Agora** abaixo.`,
           timestamp: new Date().toISOString(),
         });
         saveTheologianSessions();
       }
     } catch (err) {
+      const liveSess = getLiveSession();
       if (latestStreamText.trim()) {
-        sess.messages.push({
+        liveSess.messages.push({
           id: uuid(),
           role: 'assistant',
           text: latestStreamText.trim(),
@@ -3516,7 +3525,7 @@ Retorne ESTRITAMENTE um JSON válido:
           timestamp: new Date().toISOString(),
         });
       } else {
-        sess.messages.push({
+        liveSess.messages.push({
           id: uuid(),
           role: 'assistant',
           isError: true,
@@ -8403,9 +8412,9 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
     }
 
     const stopStreamBtn = root.querySelector('#theo-stop-stream-btn');
-    if (stopStreamBtn) stopStreamBtn.onclick = stopTheologianGeneration;
+    if (stopStreamBtn) stopStreamBtn.onclick = () => stopTheologianGeneration(false);
     const cancelWaitBtn = root.querySelector('#theo-cancel-wait-btn');
-    if (cancelWaitBtn) cancelWaitBtn.onclick = stopTheologianGeneration;
+    if (cancelWaitBtn) cancelWaitBtn.onclick = () => stopTheologianGeneration(false);
 
     const retryLastBtn = root.querySelector('#theo-retry-last-btn');
     if (retryLastBtn) {
