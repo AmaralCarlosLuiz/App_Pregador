@@ -1,15 +1,15 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "installCommand": "",
-  "buildCommand": "",
+  "installCommand": "true",
+  "buildCommand": "true",
   "outputDirectory": "webapp",
   "cleanUrls": true,
   "trailingSlash": false,
   "rewrites": [
     {
-      "source": "/App_Pregador/(.*)",
-      "destination": "/$1"
+      "source": "/App_Pregador/:path*",
+      "destination": "/:path*"
     },
     {
       "source": "/App_Pregador",
@@ -48,7 +48,7 @@
       ]
     },
     {
-      "source": "/(index\\.html)?",
+      "source": "/index.html",
       "headers": [
         {
           "key": "Cache-Control",
@@ -57,7 +57,16 @@
       ]
     },
     {
-      "source": "/(assets/bible|data)/(.*)",
+      "source": "/assets/bible/:path*",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
+      "source": "/data/:path*",
       "headers": [
         {
           "key": "Cache-Control",
