@@ -25,6 +25,7 @@
     AI_CHATS: 'pp_web_ai_chats_v1',
     CUSTOM_LEXICON: 'pp_web_custom_lexicon_v1',
     CUSTOM_ATLAS: 'pp_web_custom_atlas_v1',
+    CUSTOM_CONTEXT: 'pp_web_custom_context_v1',
     TRANSLATOR_HISTORY: 'pp_web_translator_history_v1',
   };
 
@@ -784,6 +785,7 @@
       subTab: 'reader', // 'reader' | 'lexicon' | 'atlas' | 'context'
       customLexicon: [],
       customAtlas: [],
+      customContext: { measures: [], feasts: [], archaeology: [] },
       translatorHistory: [],
       cache: {}, // { ARC: books[] }
       loading: false,
@@ -5882,6 +5884,23 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
         state.bible.customAtlas = (state.bible.customAtlas || []).filter((x) => x.id !== id);
         writeStore(KEYS.CUSTOM_ATLAS, state.bible.customAtlas);
       },
+      getCustomContext: () => state.bible.customContext || { measures: [], feasts: [], archaeology: [] },
+      addCustomContextEntry: (kind, entry) => {
+        const k = ['measures', 'feasts', 'archaeology'].includes(kind) ? kind : 'archaeology';
+        if (!state.bible.customContext) state.bible.customContext = { measures: [], feasts: [], archaeology: [] };
+        const prev = Array.isArray(state.bible.customContext[k]) ? state.bible.customContext[k] : [];
+        state.bible.customContext[k] = [entry, ...prev.filter((x) => x.id !== entry.id)].slice(0, 40);
+        writeStore(KEYS.CUSTOM_CONTEXT, state.bible.customContext);
+        state.aiMemory.xp = (state.aiMemory.xp || 0) + 10;
+        saveAiMemory({ syncCloud: true });
+        renderChrome();
+      },
+      deleteCustomContextEntry: (kind, id) => {
+        const k = ['measures', 'feasts', 'archaeology'].includes(kind) ? kind : 'archaeology';
+        if (!state.bible.customContext || !Array.isArray(state.bible.customContext[k])) return;
+        state.bible.customContext[k] = state.bible.customContext[k].filter((x) => x.id !== id);
+        writeStore(KEYS.CUSTOM_CONTEXT, state.bible.customContext);
+      },
       getTranslatorHistory: () => state.bible.translatorHistory || [],
       addTranslatorHistory: (item) => {
         state.bible.translatorHistory = [item, ...(state.bible.translatorHistory || [])].slice(0, 30);
@@ -9409,6 +9428,14 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
     const storedCustomAtlas = readStoreSync(KEYS.CUSTOM_ATLAS);
     if (Array.isArray(storedCustomAtlas) && storedCustomAtlas.length > 0) {
       state.bible.customAtlas = storedCustomAtlas;
+    }
+    const storedCustomCtx = readStoreSync(KEYS.CUSTOM_CONTEXT);
+    if (storedCustomCtx && typeof storedCustomCtx === 'object') {
+      state.bible.customContext = {
+        measures: Array.isArray(storedCustomCtx.measures) ? storedCustomCtx.measures : [],
+        feasts: Array.isArray(storedCustomCtx.feasts) ? storedCustomCtx.feasts : [],
+        archaeology: Array.isArray(storedCustomCtx.archaeology) ? storedCustomCtx.archaeology : [],
+      };
     }
     const storedTransHist = readStoreSync(KEYS.TRANSLATOR_HISTORY);
     if (Array.isArray(storedTransHist) && storedTransHist.length > 0) {

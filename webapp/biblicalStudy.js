@@ -30,7 +30,9 @@
     atlasMapLayer: 'terrain', // 'satellite' | 'hybrid' | 'terrain' | 'roadmap' | 'traffic' | 'transit'
     atlasViewMode: 'vector', // 'vector' | 'satellite'
     pauloRoutes: { r1: true, r2: true, r3: true, r4: true },
-    contextTab: 'measures', // 'measures' | 'feasts' | 'archaeology'
+    contextTab: 'measures', // 'all' | 'measures' | 'feasts' | 'archaeology'
+    contextQuery: '',
+    contextExpanding: false,
     convUnitId: 'talento',
     convQty: 5,
   };
@@ -2539,8 +2541,125 @@ Retorne ESTRITAMENTE JSON válido e objetivo:
   }
 
   // =========================================================================
-  // RENDERIZAÇÃO: 3. CONTEXTO BÍBLICO (MEDIDAS/MOEDAS, FESTAS & ARQUEOLOGIA)
+  // RENDERIZAÇÃO: 3. CONTEXTO BÍBLICO (MEDIDAS/MOEDAS, FESTAS & ARQUEOLOGIA + PESQUISA UNIFICADA)
   // =========================================================================
+  function matchesContextTokens(haystack, normQ, host) {
+    if (!normQ) return true;
+    const normHay = host.normalizeForRag(haystack);
+    if (normHay.includes(normQ)) return true;
+    const tokens = normQ.split(/\s+/).filter((t) => t.length >= 2);
+    if (tokens.length === 0) return true;
+    return tokens.every((t) => normHay.includes(t));
+  }
+
+  async function expandContextItemWithAi(rawQuery, container, host) {
+    const q = String(rawQuery || '').trim();
+    if (!q) {
+      host.showToast('Digite uma medida, moeda, festa bíblica ou achado arqueológico para pesquisar (ex: Purim, Dracma, Pedra Moabita).', 'info');
+      return;
+    }
+    const apiKey = host.getGeminiKey();
+    if (!apiKey || !navigator.onLine) {
+      host.showToast('Configure sua chave Gemini Pro online para pesquisar e salvar novos itens contextuais.', 'warning');
+      return;
+    }
+
+    studyState.contextExpanding = true;
+    renderContextView(container, host);
+
+    const prompt = `Você é um Doutor em Arqueologia Bíblica, História do Antigo Oriente Próximo e Costumes Bíblicos.
+O usuário pesquisou na Enciclopédia Contextual Bíblica o termo: "${q}".
+Classifique automaticamente na categoria mais adequada:
+- "measures" (pesos, medidas de distância/volume/peso, moedas bíblicas como dracma, mina, estádio, ômer, efa, hin, etc.)
+- "feasts" (festas, calendários e solenidades bíblicas/judaicas como Purim, Hanukkah, Ano Sabático, Jubileu, Lua Nova, etc.)
+- "archaeology" (achados, inscrições, manuscritos e sítios arqueológicos como Pedra Moabita/Estela de Mesha, Prisma de Senaqueribe, Papiro P52, Ossuário de Caifás, Estela de Merneptah, etc.)
+
+Retorne ESTRITAMENTE um JSON válido:
+{
+  "kind": "measures | feasts | archaeology",
+  "name": "Nome oficial em português",
+  "category": "Categoria curta (para measures: ex. Moedas & Pesos / Distância / Volume)",
+  "original": "Termo original em Hebraico/Aramaico/Grego com transliteração",
+  "valueMetric": 1,
+  "unit": "unidade métrica equivalente com explicação breve (apenas se measures, ex: 'g de prata (~1 dia de trabalho)')",
+  "context": "Explicação histórica e bíblica clara (para measures)",
+  "season": "Estação ou ciclo (apenas se feasts, ex: 'Inverno • Pós-Exílio')",
+  "month": "Mês bíblico / calendário aproximado (apenas se feasts, ex: 'Adar (Fev/Mar)')",
+  "hebrew": "Nome em hebraico/aramaico com niqqud (para feasts)",
+  "historicalMeaning": "Significado histórico no AT/período bíblico (para feasts)",
+  "messianicFulfillment": "Aplicação cristocêntrica / teológica no NT (para feasts)",
+  "date": "Datação arqueológica (para archaeology, ex: 'c. 840 a.C.')",
+  "language": "Idioma/escrita do achado (para archaeology)",
+  "location": "Local da descoberta e museu atual (para archaeology)",
+  "significance": "Importância histórica e apologética confirmando o texto bíblico (para archaeology)",
+  "reference": "Referências bíblicas principais separadas por ponto e vírgula",
+  "verses": ["Ref 1", "Ref 2", "Ref 3"]
+}`;
+
+    try {
+      const res = await host.callGeminiJson(prompt, { fast: true, timeoutMs: 10500, maxOutputTokens: 1000 });
+      if (res && res.success && res.data && res.data.name) {
+        const d = res.data;
+        const kind = ['measures', 'feasts', 'archaeology'].includes(String(d.kind || '').toLowerCase())
+          ? String(d.kind).toLowerCase()
+          : 'archaeology';
+        const id = `custom-ctx-${Date.now()}`;
+        const versesArr = Array.isArray(d.verses) ? d.verses.slice(0, 5) : (d.reference ? [String(d.reference)] : []);
+
+        let entry;
+        if (kind === 'measures') {
+          const valNum = Number(d.valueMetric);
+          entry = {
+            id,
+            name: String(d.name),
+            category: String(d.category || 'Medidas & Moedas'),
+            original: String(d.original || d.hebrew || ''),
+            valueMetric: Number.isFinite(valNum) && valNum > 0 ? valNum : 1,
+            unit: String(d.unit || 'unidade equivalente'),
+            context: String(d.context || d.significance || ''),
+            verses: versesArr,
+            isCustom: true,
+          };
+        } else if (kind === 'feasts') {
+          entry = {
+            id,
+            name: String(d.name),
+            season: String(d.season || 'Calendário Bíblico'),
+            month: String(d.month || 'Ciclo Anual'),
+            hebrew: String(d.hebrew || d.original || ''),
+            reference: String(d.reference || versesArr.join('; ') || 'Escrituras Sagradas'),
+            historicalMeaning: String(d.historicalMeaning || d.context || ''),
+            messianicFulfillment: String(d.messianicFulfillment || d.significance || ''),
+            isCustom: true,
+          };
+        } else {
+          entry = {
+            id,
+            name: String(d.name),
+            date: String(d.date || 'Período Bíblico'),
+            language: String(d.language || d.original || 'Inscrição Antiga'),
+            location: String(d.location || 'Terras Bíblicas'),
+            reference: String(d.reference || versesArr.join('; ') || 'Escrituras Sagradas'),
+            significance: String(d.significance || d.context || ''),
+            isCustom: true,
+          };
+        }
+
+        host.addCustomContextEntry?.(kind, entry);
+        studyState.contextTab = kind;
+        studyState.contextQuery = entry.name;
+        host.showToast(`🏺 "${entry.name}" adicionado à sua Enciclopédia Contextual (+10 XP)!`, 'success');
+      } else {
+        host.showToast(`Não foi possível pesquisar "${q}": ${res?.error || 'tente novamente'}`, 'warning');
+      }
+    } catch (e) {
+      host.showToast(`Erro na pesquisa contextual: ${e.message}`, 'error');
+    } finally {
+      studyState.contextExpanding = false;
+      renderContextView(container, host);
+    }
+  }
+
   async function renderContextView(container, host) {
     if (!_contextData) {
       container.innerHTML = `<div class="card" style="text-align:center;padding:28px;"><div class="spinner" style="margin:0 auto 10px;"></div><div style="font-size:13.5px;color:var(--text-muted);">Carregando Enciclopédia Contextual Bíblica...</div></div>`;
@@ -2548,109 +2667,258 @@ Retorne ESTRITAMENTE JSON válido e objetivo:
     }
 
     const esc = host.esc;
-    const measures = _contextData.measures || [];
-    const feasts = _contextData.feasts || [];
-    const archaeology = _contextData.archaeology || [];
+    const customCtx = host.getCustomContext ? host.getCustomContext() : { measures: [], feasts: [], archaeology: [] };
+    const allMeasures = [...(customCtx.measures || []), ...(_contextData.measures || [])];
+    const allFeasts = [...(customCtx.feasts || []), ...(_contextData.feasts || [])];
+    const allArch = [...(customCtx.archaeology || []), ...(_contextData.archaeology || [])];
 
-    const activeMeasure = measures.find((m) => m.id === studyState.convUnitId) || measures[0];
+    const q = (studyState.contextQuery || '').trim();
+    const normQ = host.normalizeForRag(q);
+
+    const measures = allMeasures.filter((m) =>
+      matchesContextTokens(`${m.name} ${m.category} ${m.original} ${m.unit} ${m.context} ${(m.verses || []).join(' ')}`, normQ, host)
+    );
+    const feasts = allFeasts.filter((f) =>
+      matchesContextTokens(`${f.name} ${f.season} ${f.month} ${f.hebrew} ${f.reference} ${f.historicalMeaning} ${f.messianicFulfillment}`, normQ, host)
+    );
+    const archaeology = allArch.filter((a) =>
+      matchesContextTokens(`${a.name} ${a.date} ${a.language} ${a.location} ${a.reference} ${a.significance}`, normQ, host)
+    );
+
+    const totalFound = measures.length + feasts.length + archaeology.length;
+    const totalAll = allMeasures.length + allFeasts.length + allArch.length;
+
+    // Quando o usuário digita uma busca, se a aba atual não tem resultados mas outra tem, mostra visão unificada 'all'
+    const effectiveTab = q && studyState.contextTab !== 'all'
+      ? ((studyState.contextTab === 'measures' && measures.length === 0) ||
+         (studyState.contextTab === 'feasts' && feasts.length === 0) ||
+         (studyState.contextTab === 'archaeology' && archaeology.length === 0)) && totalFound > 0
+        ? 'all'
+        : studyState.contextTab
+      : studyState.contextTab;
+
+    const activeMeasure = allMeasures.find((m) => m.id === studyState.convUnitId) || allMeasures[0];
     const qty = Math.max(0.1, Number(studyState.convQty || 1));
     const totalVal = activeMeasure ? Math.round(activeMeasure.valueMetric * qty * 100) / 100 : 0;
 
+    const renderMeasureCard = (m) => `
+      <article class="lex-card">
+        <div class="lex-badges-row">
+          <span class="tag tag-gold" style="font-size:11px;">⚖️ ${esc(m.category)}</span>
+          ${m.original ? `<span class="tag tag-blue" style="font-size:11px;">${esc(m.original)}</span>` : ''}
+          ${m.isCustom ? `<span class="tag tag-green" style="font-size:10.5px;">✨ Salvo IA</span>` : ''}
+        </div>
+        <div style="font-size:15.5px;font-weight:800;margin:6px 0 4px;">${esc(m.name)}</div>
+        <div style="font-size:13px;font-weight:700;color:var(--green);margin-bottom:6px;">1 unidade ≈ ${m.valueMetric} ${esc(m.unit)}</div>
+        <p class="lex-def">${esc(m.context)}</p>
+        <div class="tags-row" style="margin-bottom:10px;">
+          ${(m.verses || []).map((v) => `<span class="tag tag-blue" style="font-size:11px;">📖 ${esc(v)}</span>`).join('')}
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;">
+          <button class="btn btn-xs btn-gold" data-ctx-speak-measure="${esc(m.id)}">🔊 Ouvir (Voz HD)</button>
+          <button class="btn btn-xs btn-purple" data-ctx-ask-measure="${esc(m.id)}">🧠 Aprofundar IA</button>
+          ${m.isCustom ? `<button class="btn btn-xs btn-outline" data-ctx-del="measures|${esc(m.id)}" style="color:var(--danger);" title="Remover item salvo">🗑️</button>` : ''}
+        </div>
+      </article>
+    `;
+
+    const renderFeastCard = (f) => `
+      <article class="lex-card">
+        <div class="lex-badges-row">
+          <span class="tag tag-gold" style="font-size:11px;">📅 ${esc(f.season)} • ${esc(f.month)}</span>
+          ${f.hebrew ? `<span class="lex-original-word" dir="rtl" style="font-size:18px;">${esc(f.hebrew)}</span>` : ''}
+          ${f.isCustom ? `<span class="tag tag-green" style="font-size:10.5px;">✨ Salvo IA</span>` : ''}
+        </div>
+        <div style="font-size:16px;font-weight:900;margin:6px 0 4px;">${esc(f.name)}</div>
+        <div style="font-size:12px;color:var(--primary);font-weight:700;margin-bottom:8px;">📖 ${esc(f.reference)}</div>
+        <div class="lex-detail-item"><strong>🏛️ Significado Histórico (AT):</strong> ${esc(f.historicalMeaning)}</div>
+        <div class="lex-detail-item lex-homiletic" style="margin-top:6px;"><strong>✝️ Cumprimento Messiânico em Cristo:</strong> ${esc(f.messianicFulfillment)}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">
+          <button class="btn btn-xs btn-gold" data-ctx-speak-feast="${esc(f.id)}">🔊 Ouvir (Voz HD)</button>
+          <button class="btn btn-xs btn-purple" data-ctx-ask-feast="${esc(f.id)}">🧠 Aprofundar IA</button>
+          ${f.isCustom ? `<button class="btn btn-xs btn-outline" data-ctx-del="feasts|${esc(f.id)}" style="color:var(--danger);" title="Remover item salvo">🗑️</button>` : ''}
+        </div>
+      </article>
+    `;
+
+    const renderArchCard = (a) => `
+      <article class="lex-card">
+        <div class="lex-badges-row">
+          <span class="tag tag-gold" style="font-size:11px;">🏺 ${esc(a.date)}</span>
+          <span class="tag tag-blue" style="font-size:11px;">${esc(a.language)}</span>
+          ${a.isCustom ? `<span class="tag tag-green" style="font-size:10.5px;">✨ Salvo IA</span>` : ''}
+        </div>
+        <div style="font-size:16px;font-weight:900;margin:6px 0 2px;">${esc(a.name)}</div>
+        <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">📍 ${esc(a.location)} • 📖 ${esc(a.reference)}</div>
+        <p class="lex-def">${esc(a.significance)}</p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;">
+          <button class="btn btn-xs btn-gold" data-ctx-speak-arch="${esc(a.id)}">🔊 Ouvir (Voz HD)</button>
+          <button class="btn btn-xs btn-purple" data-ctx-ask-arch="${esc(a.id)}">🧠 Estudar no Teólogo IA</button>
+          ${a.isCustom ? `<button class="btn btn-xs btn-outline" data-ctx-del="archaeology|${esc(a.id)}" style="color:var(--danger);" title="Remover item salvo">🗑️</button>` : ''}
+        </div>
+      </article>
+    `;
+
+    const quickTags = ['Talento', 'Côvado', 'Denário', 'Páscoa', 'Pentecostes', 'Tabernáculos', 'Mar Morto', 'Cilindro de Ciro'];
+
     container.innerHTML = `
       <div class="card study-hero-card">
-        <div class="study-kicker">🏺 ENCICLOPÉDIA CONTEXTUAL DO PREGADOR • VOZ HUMANA HD</div>
-        <h2 style="margin:4px 0 8px;font-size:19px;font-weight:900;">Medidas, Festas Bíblicas & Arqueologia</h2>
+        <div class="study-hero-header">
+          <div class="study-hero-text">
+            <div class="study-kicker">🏺 ENCICLOPÉDIA CONTEXTUAL DO PREGADOR • PESQUISA UNIFICADA + VOZ HUMANA HD</div>
+            <h2 style="margin:4px 0 4px;font-size:19px;font-weight:900;">Medidas, Festas Bíblicas & Arqueologia</h2>
+            <p style="margin:0;font-size:13px;color:var(--text-muted);line-height:1.45;">
+              Pesquise instantaneamente em <strong>Medidas/Moedas, Festas (Moedim) e Arqueologia</strong> ou expanda novos temas com a IA (salvos no seu aparelho).
+            </p>
+          </div>
+          <div class="study-stat-pills">
+            <span class="tag tag-gold">⚖️ ${allMeasures.length} Med</span>
+            <span class="tag tag-blue">📅 ${allFeasts.length} Fest</span>
+            <span class="tag tag-green">🪨 ${allArch.length} Arq</span>
+          </div>
+        </div>
+
+        <!-- Campo de Pesquisa Unificada em Contexto Bíblico -->
+        <div class="lex-search-row">
+          <input id="ctx-search-inp" class="input-field" placeholder="Pesquisar medidas, moedas, festas ou arqueologia (ex: côvado, Páscoa, Purim, Cilindro de Ciro, dracma)..." value="${esc(studyState.contextQuery)}">
+          ${q ? `<button class="btn btn-sm btn-outline" id="ctx-search-clear-btn" title="Limpar pesquisa">✕</button>` : ''}
+          <button class="btn btn-sm btn-purple" id="ctx-ai-expand-btn" ${studyState.contextExpanding ? 'disabled' : ''}>
+            ${studyState.contextExpanding ? '⏳ Pesquisando IA...' : '✨ Pesquisar com IA'}
+          </button>
+        </div>
+
+        ${!q ? `
+          <div class="lex-filter-row" style="margin-top:8px;">
+            ${quickTags.map((t) => `<button class="chip" data-ctx-quick="${esc(t)}" style="font-size:11.5px;padding:4px 10px;">🔎 ${esc(t)}</button>`).join('')}
+          </div>
+        ` : `
+          <div style="font-size:12px;color:var(--text-muted);margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span>${totalFound > 0 ? `⚡ <strong>${totalFound}</strong> resultado(s) encontrado(s) para "<strong>${esc(q)}</strong>"` : `Nenhum item offline encontrado para "<strong>${esc(q)}</strong>".`}</span>
+            ${totalFound > 0 ? `<button class="btn btn-xs btn-outline" id="ctx-ai-force-btn" ${studyState.contextExpanding ? 'disabled' : ''}>✨ Expandir "${esc(q)}" com IA</button>` : ''}
+          </div>
+        `}
+
         <div class="lex-filter-row">
-          <button class="chip ${studyState.contextTab === 'measures' ? 'active' : ''}" data-ctx-tab="measures">⚖️ Pesos, Medidas & Moedas</button>
-          <button class="chip ${studyState.contextTab === 'feasts' ? 'active' : ''}" data-ctx-tab="feasts">📅 Festas Bíblicas (Moedim)</button>
-          <button class="chip ${studyState.contextTab === 'archaeology' ? 'active' : ''}" data-ctx-tab="archaeology">🪨 Arqueologia Verificada</button>
+          <button class="chip ${effectiveTab === 'all' ? 'active' : ''}" data-ctx-tab="all">🌐 Todos (${q ? totalFound : totalAll})</button>
+          <button class="chip ${effectiveTab === 'measures' ? 'active' : ''}" data-ctx-tab="measures">⚖️ Pesos, Medidas & Moedas (${measures.length})</button>
+          <button class="chip ${effectiveTab === 'feasts' ? 'active' : ''}" data-ctx-tab="feasts">📅 Festas Bíblicas (${feasts.length})</button>
+          <button class="chip ${effectiveTab === 'archaeology' ? 'active' : ''}" data-ctx-tab="archaeology">🪨 Arqueologia (${archaeology.length})</button>
         </div>
       </div>
 
-      ${studyState.contextTab === 'measures' ? `
-        <div class="card" style="margin-bottom:14px;border-color:rgba(245,158,11,0.4);">
-          <div style="font-size:13.5px;font-weight:900;color:var(--gold);margin-bottom:10px;">⚡ Conversor Bíblico Instantâneo (para Ilustrar Sermões)</div>
-          <div class="form-grid-2" style="margin-bottom:12px;">
-            <div>
-              <label class="editor-section-label">Quantidade no Texto Bíblico</label>
-              <input id="ctx-conv-qty" type="number" step="any" min="0.1" class="input-field" value="${qty}">
-            </div>
-            <div>
-              <label class="editor-section-label">Unidade / Moeda Bíblica</label>
-              <select id="ctx-conv-unit" class="select-field">
-                ${measures.map((m) => `<option value="${esc(m.id)}" ${m.id === activeMeasure?.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}
-              </select>
-            </div>
-          </div>
-          ${activeMeasure ? `
-            <div class="ctx-conv-result">
-              <div style="font-size:12px;color:var(--text-muted);font-weight:700;">EQUIVALÊNCIA ESTIMADA:</div>
-              <div style="font-size:22px;font-weight:900;color:var(--gold);margin:2px 0 4px;">
-                ${qty} × ${esc(activeMeasure.name.split(' (')[0])} ≈ ${totalVal.toLocaleString('pt-BR')} ${esc(activeMeasure.unit)}
-              </div>
-              <p style="margin:6px 0 0;font-size:13.5px;line-height:1.5;color:var(--text);">${esc(activeMeasure.context)}</p>
-            </div>
-          ` : ''}
+      ${q && totalFound === 0 ? `
+        <div class="card" style="text-align:center;padding:26px 16px;">
+          <div style="font-size:30px;margin-bottom:8px;">🏺</div>
+          <strong style="font-size:15.5px;">"${esc(q)}" ainda não está na base offline de Contexto.</strong>
+          <p style="font-size:13.5px;color:var(--text-muted);margin:6px auto 14px;max-width:500px;">
+            Clique abaixo para que o Especialista em Arqueologia & Costumes Bíblicos IA pesquise <strong>"${esc(q)}"</strong> (classificando automaticamente em Medida, Festa ou Arqueologia) e salve permanentemente na sua enciclopédia!
+          </p>
+          <button class="btn btn-purple" id="ctx-empty-expand-btn" ${studyState.contextExpanding ? 'disabled' : ''}>
+            ${studyState.contextExpanding ? '⏳ Pesquisando & Salvando...' : `✨ Pesquisar & Salvar "${esc(q)}" com IA`}
+          </button>
         </div>
+      ` : effectiveTab === 'all' ? `
+        ${measures.length > 0 ? `
+          <div class="ctx-group-heading">⚖️ Pesos, Medidas & Moedas (${measures.length})</div>
+          <div class="lex-grid" style="margin-bottom:16px;">${measures.map(renderMeasureCard).join('')}</div>
+        ` : ''}
+        ${feasts.length > 0 ? `
+          <div class="ctx-group-heading">📅 Festas Bíblicas — Moedim (${feasts.length})</div>
+          <div class="lex-grid" style="margin-bottom:16px;">${feasts.map(renderFeastCard).join('')}</div>
+        ` : ''}
+        ${archaeology.length > 0 ? `
+          <div class="ctx-group-heading">🪨 Arqueologia Verificada (${archaeology.length})</div>
+          <div class="lex-grid">${archaeology.map(renderArchCard).join('')}</div>
+        ` : ''}
+      ` : effectiveTab === 'measures' ? `
+        ${!q ? `
+          <div class="card" style="margin-bottom:14px;border-color:rgba(245,158,11,0.4);">
+            <div style="font-size:13.5px;font-weight:900;color:var(--gold);margin-bottom:10px;">⚡ Conversor Bíblico Instantâneo (para Ilustrar Sermões)</div>
+            <div class="form-grid-2" style="margin-bottom:12px;">
+              <div>
+                <label class="editor-section-label">Quantidade no Texto Bíblico</label>
+                <input id="ctx-conv-qty" type="number" step="any" min="0.1" class="input-field" value="${qty}">
+              </div>
+              <div>
+                <label class="editor-section-label">Unidade / Moeda Bíblica</label>
+                <select id="ctx-conv-unit" class="select-field">
+                  ${allMeasures.map((m) => `<option value="${esc(m.id)}" ${m.id === activeMeasure?.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+            ${activeMeasure ? `
+              <div class="ctx-conv-result">
+                <div style="font-size:12px;color:var(--text-muted);font-weight:700;">EQUIVALÊNCIA ESTIMADA:</div>
+                <div style="font-size:22px;font-weight:900;color:var(--gold);margin:2px 0 4px;">
+                  ${qty} × ${esc(activeMeasure.name.split(' (')[0])} ≈ ${totalVal.toLocaleString('pt-BR')} ${esc(activeMeasure.unit)}
+                </div>
+                <p style="margin:6px 0 0;font-size:13.5px;line-height:1.5;color:var(--text);">${esc(activeMeasure.context)}</p>
+              </div>
+            ` : ''}
+          </div>
+        ` : ''}
 
         <div class="lex-grid">
-          ${measures.map((m) => `
-            <article class="lex-card">
-              <div class="lex-badges-row">
-                <span class="tag tag-gold" style="font-size:11px;">${esc(m.category)}</span>
-                <span class="tag tag-blue" style="font-size:11px;">${esc(m.original)}</span>
-              </div>
-              <div style="font-size:15.5px;font-weight:800;margin:6px 0 4px;">${esc(m.name)}</div>
-              <div style="font-size:13px;font-weight:700;color:var(--green);margin-bottom:6px;">1 unidade ≈ ${m.valueMetric} ${esc(m.unit)}</div>
-              <p class="lex-def">${esc(m.context)}</p>
-              <div class="tags-row" style="margin-bottom:10px;">
-                ${(m.verses || []).map((v) => `<span class="tag tag-blue" style="font-size:11px;">📖 ${esc(v)}</span>`).join('')}
-              </div>
-              <button class="btn btn-xs btn-outline" data-ctx-speak-measure="${esc(m.id)}">🔊 Ouvir Explicação</button>
-            </article>
-          `).join('')}
+          ${measures.map(renderMeasureCard).join('')}
         </div>
-      ` : studyState.contextTab === 'feasts' ? `
+      ` : effectiveTab === 'feasts' ? `
         <div class="lex-grid">
-          ${feasts.map((f) => `
-            <article class="lex-card">
-              <div class="lex-badges-row">
-                <span class="tag tag-gold" style="font-size:11px;">${esc(f.season)} • ${esc(f.month)}</span>
-                <span class="lex-original-word" dir="rtl" style="font-size:18px;">${esc(f.hebrew)}</span>
-              </div>
-              <div style="font-size:16px;font-weight:900;margin:6px 0 4px;">${esc(f.name)}</div>
-              <div style="font-size:12px;color:var(--primary);font-weight:700;margin-bottom:8px;">📖 ${esc(f.reference)}</div>
-              <div class="lex-detail-item"><strong>🏛️ Significado Histórico (AT):</strong> ${esc(f.historicalMeaning)}</div>
-              <div class="lex-detail-item lex-homiletic"><strong>✝️ Cumprimento Messiânico em Cristo:</strong> ${esc(f.messianicFulfillment)}</div>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">
-                <button class="btn btn-xs btn-gold" data-ctx-speak-feast="${esc(f.id)}">🔊 Ouvir (Voz HD)</button>
-                <button class="btn btn-xs btn-purple" data-ctx-ask-feast="${esc(f.id)}">🧠 Aprofundar IA</button>
-              </div>
-            </article>
-          `).join('')}
+          ${feasts.map(renderFeastCard).join('')}
         </div>
       ` : `
         <div class="lex-grid">
-          ${archaeology.map((a) => `
-            <article class="lex-card">
-              <div class="lex-badges-row">
-                <span class="tag tag-gold" style="font-size:11px;">🏺 ${esc(a.date)}</span>
-                <span class="tag tag-blue" style="font-size:11px;">${esc(a.language)}</span>
-              </div>
-              <div style="font-size:16px;font-weight:900;margin:6px 0 2px;">${esc(a.name)}</div>
-              <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">📍 ${esc(a.location)} • 📖 ${esc(a.reference)}</div>
-              <p class="lex-def">${esc(a.significance)}</p>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">
-                <button class="btn btn-xs btn-gold" data-ctx-speak-arch="${esc(a.id)}">🔊 Ouvir (Voz HD)</button>
-                <button class="btn btn-xs btn-purple" data-ctx-ask-arch="${esc(a.id)}">🧠 Estudar no Teólogo IA</button>
-              </div>
-            </article>
-          `).join('')}
+          ${archaeology.map(renderArchCard).join('')}
         </div>
       `}
     `;
 
-    // Bind eventos de Contexto
+    // Bind pesquisa unificada de Contexto
+    const ctxSearchInp = container.querySelector('#ctx-search-inp');
+    if (ctxSearchInp) {
+      ctxSearchInp.oninput = () => {
+        studyState.contextQuery = ctxSearchInp.value;
+        renderContextView(container, host);
+        const re = container.querySelector('#ctx-search-inp');
+        if (re) {
+          re.focus();
+          re.setSelectionRange(re.value.length, re.value.length);
+        }
+      };
+      ctxSearchInp.onkeydown = (e) => {
+        if (e.key === 'Enter' && ctxSearchInp.value.trim()) {
+          e.preventDefault();
+          if (totalFound === 0) {
+            expandContextItemWithAi(ctxSearchInp.value.trim(), container, host);
+          }
+        }
+      };
+    }
+
+    const clrCtxBtn = container.querySelector('#ctx-search-clear-btn');
+    if (clrCtxBtn) {
+      clrCtxBtn.onclick = () => {
+        studyState.contextQuery = '';
+        if (studyState.contextTab === 'all') studyState.contextTab = 'measures';
+        renderContextView(container, host);
+      };
+    }
+
+    const doCtxAiExpand = () => expandContextItemWithAi(studyState.contextQuery, container, host);
+    const ctxAiBtn = container.querySelector('#ctx-ai-expand-btn');
+    if (ctxAiBtn) ctxAiBtn.onclick = doCtxAiExpand;
+    const ctxForceBtn = container.querySelector('#ctx-ai-force-btn');
+    if (ctxForceBtn) ctxForceBtn.onclick = doCtxAiExpand;
+    const ctxEmptyBtn = container.querySelector('#ctx-empty-expand-btn');
+    if (ctxEmptyBtn) ctxEmptyBtn.onclick = doCtxAiExpand;
+
+    container.querySelectorAll('[data-ctx-quick]').forEach((b) => {
+      b.onclick = () => {
+        studyState.contextQuery = b.dataset.ctxQuick;
+        renderContextView(container, host);
+      };
+    });
+
+    // Bind eventos de abas e conversor
     container.querySelectorAll('[data-ctx-tab]').forEach((b) => {
       b.onclick = () => {
         studyState.contextTab = b.dataset.ctxTab;
@@ -2677,23 +2945,35 @@ Retorne ESTRITAMENTE JSON válido e objetivo:
 
     container.querySelectorAll('[data-ctx-speak-measure]').forEach((b) => {
       b.onclick = () => {
-        const m = measures.find((x) => x.id === b.dataset.ctxSpeakMeasure);
+        const m = allMeasures.find((x) => x.id === b.dataset.ctxSpeakMeasure);
         if (!m) return;
         host.speakStudyAudio(`${m.name}. Uma unidade equivale aproximadamente a ${m.valueMetric} ${m.unit}. ${m.context}`, {
           mode: 'narration',
           key: `meas:${m.id}`,
+          title: `Medida • ${m.name.split(' (')[0]}`,
           btnEl: b,
         });
       };
     });
 
+    container.querySelectorAll('[data-ctx-ask-measure]').forEach((b) => {
+      b.onclick = () => {
+        const m = allMeasures.find((x) => x.id === b.dataset.ctxAskMeasure);
+        if (!m) return;
+        host.openTheologianWithPrompt(
+          `Explique o contexto bíblico, econômico e histórico da medida/moeda "${m.name}" (${m.original}, equivalência: ${m.valueMetric} ${m.unit}). Traga os textos bíblicos onde ela aparece (${(m.verses || []).join(', ')}) e ilustrações práticas para pregação.`
+        );
+      };
+    });
+
     container.querySelectorAll('[data-ctx-speak-feast]').forEach((b) => {
       b.onclick = () => {
-        const f = feasts.find((x) => x.id === b.dataset.ctxSpeakFeast);
+        const f = allFeasts.find((x) => x.id === b.dataset.ctxSpeakFeast);
         if (!f) return;
         host.speakStudyAudio(`${f.name}, celebrada em ${f.month}. Significado histórico: ${f.historicalMeaning} Cumprimento messiânico em Cristo: ${f.messianicFulfillment}`, {
           mode: 'narration',
           key: `feast:${f.id}`,
+          title: `Festa • ${f.name.split(' (')[0]}`,
           btnEl: b,
         });
       };
@@ -2701,7 +2981,7 @@ Retorne ESTRITAMENTE JSON válido e objetivo:
 
     container.querySelectorAll('[data-ctx-ask-feast]').forEach((b) => {
       b.onclick = () => {
-        const f = feasts.find((x) => x.id === b.dataset.ctxAskFeast);
+        const f = allFeasts.find((x) => x.id === b.dataset.ctxAskFeast);
         if (!f) return;
         host.openTheologianWithPrompt(
           `Faça um estudo teológico aprofundado sobre a festa bíblica ${f.name} (${f.hebrew}, ${f.reference}): origem em Levítico 23, rituais no período do Segundo Templo, termos hebraicos-chave e cumprimento messiânico em Cristo com aplicação para a Igreja.`
@@ -2711,11 +2991,12 @@ Retorne ESTRITAMENTE JSON válido e objetivo:
 
     container.querySelectorAll('[data-ctx-speak-arch]').forEach((b) => {
       b.onclick = () => {
-        const a = archaeology.find((x) => x.id === b.dataset.ctxSpeakArch);
+        const a = allArch.find((x) => x.id === b.dataset.ctxSpeakArch);
         if (!a) return;
         host.speakStudyAudio(`${a.name}, datada de ${a.date}, descoberta em ${a.location}. ${a.significance}`, {
           mode: 'narration',
           key: `arch:${a.id}`,
+          title: `Arqueologia • ${a.name.split(' (')[0]}`,
           btnEl: b,
         });
       };
@@ -2723,11 +3004,20 @@ Retorne ESTRITAMENTE JSON válido e objetivo:
 
     container.querySelectorAll('[data-ctx-ask-arch]').forEach((b) => {
       b.onclick = () => {
-        const a = archaeology.find((x) => x.id === b.dataset.ctxAskArch);
+        const a = allArch.find((x) => x.id === b.dataset.ctxAskArch);
         if (!a) return;
         host.openTheologianWithPrompt(
           `Aja como um arqueólogo e exegeta bíblico: explique em detalhes o achado "${a.name}" (${a.date}, ${a.location}), seu texto/inscrição original, como ele confirma a historicidade de ${a.reference} e como usar essa evidência em uma pregação apologética.`
         );
+      };
+    });
+
+    container.querySelectorAll('[data-ctx-del]').forEach((b) => {
+      b.onclick = () => {
+        const [kind, id] = b.dataset.ctxDel.split('|');
+        host.deleteCustomContextEntry?.(kind, id);
+        renderContextView(container, host);
+        host.showToast('Item removido da sua Enciclopédia Contextual.', 'info');
       };
     });
   }
