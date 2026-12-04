@@ -22,10 +22,12 @@
     transResult: null,
     atlasMapId: 'jesus',
     atlasPinId: 'jerusalem',
-    atlasCustomPlaceId: null, // quando exibindo um local pesquisado por IA/GPS fora dos pinos fixos
+    atlasCustomPlaceId: null, // quando exibindo um local pesquisado por IA/GPS ou gazeteer
     atlasQuery: '',
     atlasSearching: false,
     atlasZoom: 1,
+    atlasRealZoom: 12,
+    atlasMapLayer: 'terrain', // 'satellite' | 'hybrid' | 'terrain' | 'roadmap' | 'traffic' | 'transit'
     atlasViewMode: 'vector', // 'vector' | 'satellite'
     pauloRoutes: { r1: true, r2: true, r3: true, r4: true },
     contextTab: 'measures', // 'measures' | 'feasts' | 'archaeology'
@@ -45,16 +47,18 @@
       const pauseBtn = bar.querySelector('#lex-audio-pause-btn');
       const stopBtn = bar.querySelector('#lex-audio-stop-btn');
       const rateSel = bar.querySelector('#lex-audio-rate-sel');
+      const engBtn = bar.querySelector('#lex-audio-engine-btn');
       const isActive = d.status && d.status !== 'idle';
       const isLoading = d.status === 'loading';
       const isPaused = d.status === 'paused';
+      const chunkInfo = Array.isArray(d.chunks) && d.chunks.length > 1 ? ` (${(d.chunkIndex || 0) + 1}/${d.chunks.length})` : '';
       if (statusEl) {
         statusEl.textContent = isLoading
-          ? `⏳ Gerando áudio: ${d.title || ''}...`
+          ? `⏳ Preparando áudio: ${d.title || ''}${chunkInfo}...`
           : isPaused
-          ? `⏸ Pausado: ${d.title || ''}`
+          ? `⏸ Pausado: ${d.title || ''}${chunkInfo}`
           : isActive
-          ? `🔊 Tocando: ${d.title || ''}`
+          ? `${d.fromCache ? '⚡ Cache 0ms' : '🔊 Tocando'}: ${d.title || ''}${chunkInfo}`
           : '🎙️ Pronto • Selecione Pronúncia ou Ouvir Exegese abaixo';
       }
       if (pauseBtn) {
@@ -66,6 +70,11 @@
       if (rateSel && d.rate) {
         const matchOpt = Array.from(rateSel.options).find((o) => Math.abs(Number(o.value) - Number(d.rate)) < 0.04);
         if (matchOpt) rateSel.value = matchOpt.value;
+      }
+      if (engBtn && d.audioEngineMode) {
+        const isInst = d.audioEngineMode === 'instant';
+        engBtn.textContent = isInst ? '⚡ Rápida (<0.1s)' : '✨ Voz HD';
+        engBtn.className = `chip ${isInst ? 'active' : ''}`;
       }
     });
   }
@@ -112,50 +121,83 @@
       svgBg: `
         <defs>
           <linearGradient id="seaGrad1" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#0c4a6e"/>
-            <stop offset="100%" stop-color="#075985"/>
+            <stop offset="0%" stop-color="#8ecae6"/>
+            <stop offset="60%" stop-color="#a2d5f2"/>
+            <stop offset="100%" stop-color="#7ec4e8"/>
           </linearGradient>
-          <linearGradient id="landGrad1" x1="0" y1="0" x2="0.4" y2="1">
-            <stop offset="0%" stop-color="#3f3422"/>
-            <stop offset="55%" stop-color="#4e4028"/>
-            <stop offset="100%" stop-color="#5c4627"/>
+          <linearGradient id="landGrad1" x1="0" y1="0" x2="0.5" y2="1">
+            <stop offset="0%" stop-color="#e3ebd3"/>
+            <stop offset="45%" stop-color="#eee8d5"/>
+            <stop offset="100%" stop-color="#e6d9be"/>
           </linearGradient>
           <linearGradient id="hillGrad1" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#6b5635" stop-opacity="0.6"/>
-            <stop offset="100%" stop-color="#3d301d" stop-opacity="0.25"/>
+            <stop offset="0%" stop-color="#c9be9e" stop-opacity="0.72"/>
+            <stop offset="50%" stop-color="#d7cdb0" stop-opacity="0.55"/>
+            <stop offset="100%" stop-color="#bfb28e" stop-opacity="0.45"/>
           </linearGradient>
+          <linearGradient id="riftValley1" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#c8dfb9" stop-opacity="0.75"/>
+            <stop offset="65%" stop-color="#e1d6b8" stop-opacity="0.6"/>
+            <stop offset="100%" stop-color="#d7c49e" stop-opacity="0.75"/>
+          </linearGradient>
+          <filter id="softHill" x="-5%" y="-5%" width="110%" height="110%">
+            <feGaussianBlur stdDeviation="3.5"/>
+          </filter>
         </defs>
         <rect width="800" height="560" fill="url(#landGrad1)"/>
-        <!-- Mar Mediterrâneo -->
+        <!-- Relevo Topográfico Natural (estilo Google Terrain) -->
+        <path d="M510,0 L800,0 L800,560 L500,560 Q525,380 515,220 Z" fill="#e5dcc5" opacity="0.65"/>
+        <path d="M295,60 Q380,45 430,115 Q425,215 412,310 Q408,425 368,515 Q300,490 278,390 Q282,275 298,170 Z" fill="url(#hillGrad1)" filter="url(#softHill)"/>
+        <path d="M320,95 Q372,155 378,245 Q388,355 352,465 Q318,448 312,355 Q316,250 326,160 Z" fill="#bfb08d" opacity="0.42" filter="url(#softHill)"/>
+        <!-- Planícies Férteis Costeiras & Vale de Jezreel -->
+        <path d="M285,0 C272,65 256,125 236,195 C215,270 182,360 128,465 L85,560 L195,560 Q255,440 285,325 Q305,235 340,185 Q300,120 315,0 Z" fill="#d8e7c5" opacity="0.68"/>
+        <path d="M315,175 Q375,180 438,200 Q415,225 342,212 Z" fill="#cde1b6" opacity="0.78"/>
+        <!-- Depressão do Vale do Jordão (Rift Valley) -->
+        <path d="M446,65 L486,65 L482,535 L420,535 L430,220 Z" fill="url(#riftValley1)"/>
+        <!-- Mar Mediterrâneo + Batimetria Costeira -->
         <path d="M0,0 L285,0 C272,65 256,125 236,195 C215,270 182,360 128,465 L85,560 L0,560 Z" fill="url(#seaGrad1)"/>
-        <path d="M285,0 C272,65 256,125 236,195 C215,270 182,360 128,465 L85,560" fill="none" stroke="#38bdf8" stroke-width="2" stroke-opacity="0.6"/>
-        <!-- Cadeia Montanhosa Central (Galileia, Samaria, Judeia) -->
-        <path d="M350,80 Q410,160 390,260 Q385,370 350,485 Q310,475 295,380 Q305,270 315,170 Z" fill="url(#hillGrad1)"/>
+        <path d="M285,0 C272,65 256,125 236,195 C215,270 182,360 128,465 L85,560" fill="none" stroke="#c8e7f8" stroke-width="5" opacity="0.75"/>
+        <path d="M285,0 C272,65 256,125 236,195 C215,270 182,360 128,465 L85,560" fill="none" stroke="#5aa9d6" stroke-width="1.5"/>
+        <!-- Grade Cartográfica Discreta -->
+        <g stroke="#64748b" stroke-width="0.5" stroke-opacity="0.16">
+          <line x1="0" y1="140" x2="800" y2="140"/><line x1="0" y1="280" x2="800" y2="280"/><line x1="0" y1="420" x2="800" y2="420"/>
+          <line x1="200" y1="0" x2="200" y2="560"/><line x1="400" y1="0" x2="400" y2="560"/><line x1="600" y1="0" x2="600" y2="560"/>
+        </g>
         <!-- Monte Hermom -->
-        <polygon points="488,24 456,64 520,64" fill="#cbd5e1" fill-opacity="0.25" stroke="#e2e8f0" stroke-width="1"/>
-        <text x="488" y="18" fill="#e2e8f0" font-size="10" text-anchor="middle" font-weight="700">Mt. Hermom (2.814m)</text>
+        <polygon points="488,24 452,68 524,68" fill="#cbd5e1" stroke="#94a3b8" stroke-width="1"/>
+        <polygon points="488,24 475,41 501,41" fill="#ffffff" opacity="0.9"/>
+        <text x="488" y="17" fill="#334155" font-size="10.5" text-anchor="middle" font-weight="800">▲ Mt. Hermom (2.814m)</text>
         <!-- Mar da Galileia -->
-        <path d="M460,126 C474,126 485,140 482,162 C479,180 468,192 456,190 C444,188 442,166 447,145 C450,132 455,126 460,126 Z" fill="#0284c7" stroke="#7dd3fc" stroke-width="1.5"/>
-        <!-- Rio Jordão -->
-        <path d="M465,78 Q468,102 464,126 M458,190 C454,230 466,265 456,305 C448,340 458,365 452,390" fill="none" stroke="#38bdf8" stroke-width="3.2" stroke-linecap="round"/>
-        <!-- Mar Morto -->
-        <path d="M444,390 C464,390 472,415 470,455 C468,495 458,528 444,530 C430,528 424,492 428,452 C431,418 434,390 444,390 Z" fill="#0369a1" stroke="#38bdf8" stroke-width="1.5"/>
-        <!-- Rotas Antigas (Via Maris e Rota dos Patriarcas) -->
-        <path d="M160,515 Q220,415 265,305 Q315,215 395,180 Q440,152 475,122 Q525,85 590,45" fill="none" stroke="#fbbf24" stroke-width="1.8" stroke-dasharray="6,5" opacity="0.65"/>
-        <text x="200" y="455" fill="#fde68a" font-size="10" font-style="italic" transform="rotate(-55 200 455)">Via Maris</text>
-        <path d="M350,495 Q365,420 374,365 Q384,300 375,245" fill="none" stroke="#f97316" stroke-width="1.6" stroke-dasharray="4,4" opacity="0.65"/>
-        <!-- Divisões Regionais -->
-        <text x="88" y="210" fill="#bae6fd" font-size="15" font-weight="800" letter-spacing="2" opacity="0.8">MAR</text>
-        <text x="58" y="230" fill="#bae6fd" font-size="15" font-weight="800" letter-spacing="2" opacity="0.8">MEDITERRÂNEO</text>
-        <text x="385" y="128" fill="#fef3c7" font-size="13" font-weight="800" letter-spacing="2" opacity="0.75">GALILEIA</text>
-        <text x="355" y="268" fill="#fef3c7" font-size="13" font-weight="800" letter-spacing="2" opacity="0.75">SAMARIA</text>
-        <text x="325" y="445" fill="#fef3c7" font-size="13" font-weight="800" letter-spacing="2" opacity="0.75">JUDEIA</text>
-        <text x="565" y="210" fill="#fed7aa" font-size="13" font-weight="800" letter-spacing="2" opacity="0.72">DECÁPOLIS</text>
-        <text x="530" y="340" fill="#fed7aa" font-size="13" font-weight="800" letter-spacing="2" opacity="0.72">PEREIA</text>
-        <text x="515" y="160" fill="#7dd3fc" font-size="10.5" font-weight="700">Mar da Galileia</text>
-        <text x="515" y="173" fill="#bae6fd" font-size="9.5">(-212m)</text>
-        <text x="485" y="468" fill="#7dd3fc" font-size="10.5" font-weight="700">Mar Morto</text>
-        <text x="485" y="481" fill="#bae6fd" font-size="9.5">(-430m)</text>
+        <path d="M460,124 C475,124 486,140 482,163 C478,181 467,192 455,190 C444,187 441,165 446,144 C449,130 454,124 460,124 Z" fill="#7fc3eb" stroke="#3b97cc" stroke-width="1.4"/>
+        <!-- Rio Jordão (sinuoso) -->
+        <path d="M467,72 Q471,98 463,125 M458,190 C452,218 466,246 456,276 C448,304 464,332 453,360 C448,374 452,382 451,390" fill="none" stroke="#4da6dc" stroke-width="3.2" stroke-linecap="round"/>
+        <!-- Mar Morto (com Península de Lisan) -->
+        <path d="M444,390 C464,390 473,416 470,455 C468,472 456,478 456,486 C456,494 466,502 462,520 C456,530 448,532 440,530 C429,527 424,492 428,452 C431,418 434,390 444,390 Z" fill="#77bde8" stroke="#3b97cc" stroke-width="1.4"/>
+        <!-- Estradas Romanas / Rotas Bíblicas -->
+        <path d="M158,518 Q220,415 265,305 Q315,215 395,180 Q440,152 475,122 Q525,85 595,45" fill="none" stroke="#d97706" stroke-width="2" stroke-dasharray="6,4" opacity="0.78"/>
+        <text x="195" y="458" fill="#92400e" font-size="10.5" font-weight="700" font-style="italic" transform="rotate(-54 195 458)">Via Maris (Rota do Mar)</text>
+        <path d="M350,495 Q365,420 374,365 Q384,300 375,245" fill="none" stroke="#b45309" stroke-width="1.8" stroke-dasharray="4,4" opacity="0.72"/>
+        <!-- Rótulos Geográficos Limpos estilo Google Maps -->
+        <text x="108" y="205" fill="#1e5a82" font-size="14" font-weight="800" letter-spacing="2.2" text-anchor="middle" opacity="0.85">MAR</text>
+        <text x="108" y="224" fill="#1e5a82" font-size="14" font-weight="800" letter-spacing="2.2" text-anchor="middle" opacity="0.85">MEDITERRÂNEO</text>
+        <text x="392" y="122" fill="#475569" font-size="12" font-weight="800" letter-spacing="2.2">GALILEIA</text>
+        <text x="348" y="258" fill="#475569" font-size="12" font-weight="800" letter-spacing="2.2">SAMARIA</text>
+        <text x="315" y="452" fill="#475569" font-size="12" font-weight="800" letter-spacing="2.2">JUDEIA</text>
+        <text x="565" y="205" fill="#57534e" font-size="12" font-weight="800" letter-spacing="2">DECÁPOLIS</text>
+        <text x="530" y="342" fill="#57534e" font-size="12" font-weight="800" letter-spacing="2">PEREIA</text>
+        <text x="502" y="156" fill="#0369a1" font-size="10.5" font-weight="800">Mar da Galileia</text>
+        <text x="502" y="169" fill="#0284c7" font-size="9.5" font-weight="700">(-212 m)</text>
+        <text x="485" y="462" fill="#0369a1" font-size="10.5" font-weight="800">Mar Morto</text>
+        <text x="485" y="475" fill="#0284c7" font-size="9.5" font-weight="700">(-430 m)</text>
+        <!-- Escala Cartográfica -->
+        <g transform="translate(24, 530)">
+          <rect x="0" y="0" width="110" height="20" rx="5" fill="rgba(255,255,255,0.85)" stroke="#cbd5e1"/>
+          <line x1="12" y1="13" x2="96" y2="13" stroke="#334155" stroke-width="2"/>
+          <line x1="12" y1="9" x2="12" y2="14" stroke="#334155" stroke-width="2"/>
+          <line x1="54" y1="10" x2="54" y2="14" stroke="#334155" stroke-width="1.5"/>
+          <line x1="96" y1="9" x2="96" y2="14" stroke="#334155" stroke-width="2"/>
+          <text x="54" y="8" fill="#334155" font-size="8.5" font-weight="800" text-anchor="middle">0 — 25 — 50 km</text>
+        </g>
       `,
       pins: [
         {
@@ -298,33 +340,45 @@
       centerLng: 35.235,
       defaultPin: 'templo',
       svgBg: `
-        <rect width="800" height="560" fill="#1e1b18"/>
-        <!-- Valas topográficas -->
-        <path d="M540,0 C555,140 530,300 545,560 L605,560 C595,300 615,140 600,0 Z" fill="#111827" opacity="0.72"/>
-        <text x="572" y="455" fill="#93c5fd" font-size="11" font-weight="700" transform="rotate(-86 572 455)">VALE DO CEDROM</text>
-        <path d="M60,360 Q140,515 395,530 Q510,532 570,515 L570,560 L60,560 Z" fill="#0f172a" opacity="0.65"/>
-        <text x="275" y="544" fill="#fca5a5" font-size="11" font-weight="700" letter-spacing="1.5">VALE DE HINOM (GEENA)</text>
-        <!-- Monte das Oliveiras (Leste) -->
-        <path d="M610,0 L800,0 L800,560 L610,560 C600,320 622,160 610,0 Z" fill="#2c3525"/>
-        <text x="715" y="135" fill="#bbf7d0" font-size="13" font-weight="800" text-anchor="middle">MONTE DAS</text>
-        <text x="715" y="152" fill="#bbf7d0" font-size="13" font-weight="800" text-anchor="middle">OLIVEIRAS</text>
-        <text x="715" y="168" fill="#86efac" font-size="10.5" text-anchor="middle">(+815m)</text>
-        <!-- Muralhas da Cidade de Jerusalém no Séc. I -->
-        <path d="M210,130 L515,130 L525,360 L450,485 L220,465 L145,355 L170,210 Z" fill="#3a3127" stroke="#d97706" stroke-width="3.5"/>
+        <rect width="800" height="560" fill="#ede8db"/>
+        <!-- Curvas Topográficas & Vales (estilo Google Terrain) -->
+        <path d="M535,0 C552,140 526,300 544,560 L608,560 C596,300 618,140 600,0 Z" fill="#d8e3cd" opacity="0.9"/>
+        <path d="M568,0 C578,150 562,310 576,560" fill="none" stroke="#7ec4e8" stroke-width="2.2" stroke-dasharray="5,4"/>
+        <text x="572" y="455" fill="#1e5a82" font-size="11" font-weight="800" transform="rotate(-86 572 455)">VALE DO CEDROM</text>
+        <path d="M50,355 Q138,510 395,525 Q512,528 575,512 L575,560 L50,560 Z" fill="#dcd2bc" opacity="0.9"/>
+        <text x="275" y="544" fill="#991b1b" font-size="11" font-weight="800" letter-spacing="1.5">VALE DE HINOM (GEENA)</text>
+        <!-- Monte das Oliveiras (Leste — verde topográfico) -->
+        <path d="M610,0 L800,0 L800,560 L610,560 C598,320 622,160 610,0 Z" fill="#d4e5c0"/>
+        <ellipse cx="715" cy="240" rx="68" ry="155" fill="#c3daa8" opacity="0.55"/>
+        <text x="715" y="128" fill="#166534" font-size="13" font-weight="900" text-anchor="middle">MONTE DAS</text>
+        <text x="715" y="145" fill="#166534" font-size="13" font-weight="900" text-anchor="middle">OLIVEIRAS</text>
+        <text x="715" y="161" fill="#15803d" font-size="10.5" font-weight="700" text-anchor="middle">(+815 m)</text>
+        <!-- Malha de Ruas / Arruamento do 1º Século -->
+        <path d="M210,130 L515,130 L525,360 L450,485 L220,465 L145,355 L170,210 Z" fill="#f7f3e8" stroke="#b45309" stroke-width="3.5" stroke-linejoin="round"/>
+        <g stroke="#d6cfc0" stroke-width="1.2">
+          <line x1="210" y1="220" x2="370" y2="220"/><line x1="175" y1="295" x2="370" y2="295"/><line x1="205" y1="375" x2="395" y2="375"/>
+          <line x1="265" y1="130" x2="265" y2="465"/><line x1="335" y1="130" x2="335" y2="472"/>
+        </g>
         <!-- Esplanada do Templo de Herodes -->
-        <rect x="370" y="152" width="136" height="190" rx="4" fill="#4f4334" stroke="#fbbf24" stroke-width="2.5"/>
-        <rect x="412" y="218" width="54" height="62" rx="3" fill="#fef3c7" stroke="#f59e0b" stroke-width="2"/>
+        <rect x="370" y="152" width="136" height="190" rx="4" fill="#efe4c6" stroke="#d97706" stroke-width="2.5"/>
+        <rect x="412" y="218" width="54" height="62" rx="3" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
         <text x="439" y="246" fill="#78350f" font-size="9.5" font-weight="900" text-anchor="middle">SANTO</text>
         <text x="439" y="258" fill="#78350f" font-size="9.5" font-weight="900" text-anchor="middle">TEMPLO</text>
         <!-- Cidade de Davi -->
-        <path d="M405,346 L495,346 L445,475 L395,465 Z" fill="#463a2c" stroke="#a8a29e" stroke-width="1.5" stroke-dasharray="4,3"/>
-        <text x="444" y="405" fill="#fde68a" font-size="10" font-weight="700" text-anchor="middle">Cidade de</text>
-        <text x="444" y="418" fill="#fde68a" font-size="10" font-weight="700" text-anchor="middle">Davi</text>
+        <path d="M405,346 L495,346 L445,475 L395,465 Z" fill="#e6dcc6" stroke="#92400e" stroke-width="1.5" stroke-dasharray="4,3"/>
+        <text x="444" y="405" fill="#78350f" font-size="10.5" font-weight="800" text-anchor="middle">Cidade de</text>
+        <text x="444" y="418" fill="#78350f" font-size="10.5" font-weight="800" text-anchor="middle">Davi</text>
         <!-- Cidade Alta -->
-        <text x="275" y="340" fill="#e7e5e4" font-size="12" font-weight="800" text-anchor="middle" opacity="0.8">CIDADE ALTA</text>
-        <text x="275" y="356" fill="#a8a29e" font-size="10" text-anchor="middle">(Palácio de Herodes & Caifás)</text>
-        <!-- Rota da Via Dolorosa / Paixão -->
-        <path d="M245,402 Q415,430 595,280 M625,270 Q510,275 315,365 Q310,240 245,170" fill="none" stroke="#f87171" stroke-width="2" stroke-dasharray="5,4" opacity="0.85"/>
+        <text x="275" y="338" fill="#475569" font-size="12" font-weight="800" text-anchor="middle">CIDADE ALTA</text>
+        <text x="275" y="353" fill="#64748b" font-size="9.8" font-weight="600" text-anchor="middle">(Palácio de Herodes &amp; Caifás)</text>
+        <!-- Rota da Paixão (Via Dolorosa) -->
+        <path d="M245,402 Q415,430 595,280 M625,270 Q510,275 315,365 Q310,240 245,170" fill="none" stroke="#dc2626" stroke-width="2.4" stroke-dasharray="6,4" opacity="0.88"/>
+        <!-- Escala -->
+        <g transform="translate(22, 528)">
+          <rect x="0" y="0" width="110" height="20" rx="5" fill="rgba(255,255,255,0.88)" stroke="#cbd5e1"/>
+          <line x1="12" y1="13" x2="96" y2="13" stroke="#334155" stroke-width="2"/>
+          <text x="54" y="8" fill="#334155" font-size="8.5" font-weight="800" text-anchor="middle">0 — 250 — 500 m</text>
+        </g>
       `,
       pins: [
         {
@@ -438,38 +492,49 @@
       svgBg: `
         <defs>
           <linearGradient id="medSea" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#082f49"/>
-            <stop offset="100%" stop-color="#0c4a6e"/>
+            <stop offset="0%" stop-color="#8ecae6"/>
+            <stop offset="100%" stop-color="#a8daf4"/>
           </linearGradient>
         </defs>
         <rect width="800" height="560" fill="url(#medSea)"/>
+        <!-- Grade Náutica Sutil -->
+        <g stroke="#1e5a82" stroke-width="0.5" stroke-opacity="0.16">
+          <line x1="0" y1="140" x2="800" y2="140"/><line x1="0" y1="280" x2="800" y2="280"/><line x1="0" y1="420" x2="800" y2="420"/>
+          <line x1="200" y1="0" x2="200" y2="560"/><line x1="400" y1="0" x2="400" y2="560"/><line x1="600" y1="0" x2="600" y2="560"/>
+        </g>
         <!-- Itália -->
-        <path d="M35,100 L100,110 L175,235 L210,260 L190,295 L155,340 L125,330 L120,270 L70,195 L20,165 Z" fill="#463a2a" stroke="#a8a29e" stroke-width="1.2"/>
+        <path d="M35,100 Q72,102 100,114 Q142,175 175,235 L210,260 Q204,282 190,295 L155,342 L126,332 L120,270 Q94,230 70,195 L20,165 Z" fill="#e5e9d3" stroke="#94a3b8" stroke-width="1.3"/>
         <!-- Sicília & Malta -->
-        <polygon points="105,345 148,342 135,382 95,368" fill="#463a2a" stroke="#a8a29e" stroke-width="1"/>
-        <circle cx="136" cy="412" r="6" fill="#574833" stroke="#d6d3d1" stroke-width="1"/>
+        <path d="M105,345 L148,342 L135,382 L95,368 Z" fill="#e5e9d3" stroke="#94a3b8" stroke-width="1.1"/>
+        <circle cx="136" cy="412" r="6" fill="#ebe4ce" stroke="#94a3b8" stroke-width="1"/>
         <!-- Grécia & Macedônia -->
-        <path d="M230,90 L385,95 L410,165 L350,185 L340,250 L368,295 L322,338 L280,315 L252,225 L220,175 Z" fill="#4e402d" stroke="#a8a29e" stroke-width="1.2"/>
+        <path d="M230,90 Q310,85 385,95 L410,165 Q376,174 350,185 L340,250 L368,295 L322,338 L280,315 L252,225 L220,175 Z" fill="#dde5cc" stroke="#94a3b8" stroke-width="1.3"/>
         <!-- Creta -->
-        <path d="M342,402 L442,408 L438,425 L340,420 Z" fill="#4e402d" stroke="#a8a29e" stroke-width="1.2"/>
-        <!-- Ásia Menor (Turquia Atual) -->
-        <path d="M430,115 L745,105 L760,260 L720,310 L625,318 L525,335 L450,322 L432,240 L418,165 Z" fill="#54442d" stroke="#d6d3d1" stroke-width="1.4"/>
+        <path d="M342,402 Q392,400 442,408 L438,425 Q388,426 340,420 Z" fill="#e5e0ca" stroke="#94a3b8" stroke-width="1.2"/>
+        <!-- Ásia Menor (Turquia Atual — relevo anatólico) -->
+        <path d="M430,115 Q585,98 745,105 Q766,185 760,260 L720,310 Q672,324 625,318 Q572,336 525,335 Q482,332 450,322 L432,240 L418,165 Z" fill="#ebe3ce" stroke="#94a3b8" stroke-width="1.4"/>
+        <ellipse cx="600" cy="210" rx="115" ry="52" fill="#dfd3b6" opacity="0.65"/>
         <!-- Síria & Israel -->
-        <path d="M720,310 L760,260 L800,260 L800,560 L665,560 L682,470 L705,380 Z" fill="#4c3e29" stroke="#d6d3d1" stroke-width="1.2"/>
+        <path d="M720,310 L760,260 L800,260 L800,560 L665,560 Q674,515 682,470 Q692,420 705,380 Z" fill="#e9dec3" stroke="#94a3b8" stroke-width="1.3"/>
         <!-- Chipre -->
-        <path d="M582,368 Q615,356 642,362 Q630,382 590,382 Z" fill="#5c4b32" stroke="#d6d3d1" stroke-width="1.2"/>
+        <path d="M582,368 Q615,356 642,362 Q630,382 590,382 Z" fill="#e5dec8" stroke="#94a3b8" stroke-width="1.2"/>
         <!-- Rótulos Regionais -->
-        <text x="68" y="150" fill="#fde68a" font-size="11" font-weight="800">ITÁLIA</text>
-        <text x="295" y="145" fill="#fde68a" font-size="11" font-weight="800">MACEDÔNIA</text>
-        <text x="285" y="275" fill="#fde68a" font-size="11" font-weight="800">ACAIA</text>
-        <text x="580" y="195" fill="#fde68a" font-size="13" font-weight="800" letter-spacing="2">ÁSIA MENOR (GALÁCIA / ÁSIA)</text>
-        <text x="245" y="455" fill="#bae6fd" font-size="14" font-weight="800" letter-spacing="3" opacity="0.7">MAR MEDITERRÂNEO</text>
-        <text x="400" y="258" fill="#7dd3fc" font-size="10" font-weight="700" opacity="0.8">Mar Egeu</text>
-        <!-- Rotas de Paulo (controladas por data-route) -->
-        <path data-paulo-route="r1" d="M715,332 Q660,365 612,370 Q570,350 568,312 L592,248 L632,265 L568,312 Q650,328 715,332" fill="none" stroke="#34d399" stroke-width="2.5" stroke-dasharray="6,3"/>
-        <path data-paulo-route="r2" d="M715,332 L685,290 L632,265 L525,215 L442,188 L370,152 L335,172 L345,278 L312,295 Q380,315 456,282 Q550,415 692,485 L715,332" fill="none" stroke="#60a5fa" stroke-width="2.5"/>
-        <path data-paulo-route="r3" d="M715,332 L640,260 L545,245 L456,282 L440,185 L370,152 L312,295 L456,282 Q550,395 692,485" fill="none" stroke="#fbbf24" stroke-width="2.4" stroke-dasharray="3,3"/>
-        <path data-paulo-route="r4" d="M692,485 L704,420 Q600,340 495,355 Q420,425 350,420 Q230,435 136,412 L138,358 L108,215 L85,175" fill="none" stroke="#f87171" stroke-width="2.8" stroke-dasharray="8,4"/>
+        <text x="72" y="150" fill="#475569" font-size="11" font-weight="800" letter-spacing="1.5">ITÁLIA</text>
+        <text x="290" y="140" fill="#475569" font-size="11" font-weight="800" letter-spacing="1.5">MACEDÔNIA</text>
+        <text x="278" y="275" fill="#475569" font-size="11" font-weight="800" letter-spacing="1.5">ACAIA</text>
+        <text x="580" y="195" fill="#57534e" font-size="12.5" font-weight="800" letter-spacing="2" text-anchor="middle">ÁSIA MENOR (GALÁCIA / ÁSIA)</text>
+        <text x="295" y="468" fill="#1e5a82" font-size="14" font-weight="800" letter-spacing="3" opacity="0.85">MAR MEDITERRÂNEO</text>
+        <text x="392" y="255" fill="#1e5a82" font-size="10.5" font-weight="700" opacity="0.85">Mar Egeu</text>
+        <!-- Rotas de Paulo (alto contraste sobre Google Terrain) -->
+        <path data-paulo-route="r1" d="M715,332 Q660,365 612,370 Q570,350 568,312 L592,248 L632,265 L568,312 Q650,328 715,332" fill="none" stroke="#059669" stroke-width="3" stroke-dasharray="6,3"/>
+        <path data-paulo-route="r2" d="M715,332 L685,290 L632,265 L525,215 L442,188 L370,152 L335,172 L345,278 L312,295 Q380,315 456,282 Q550,415 692,485 L715,332" fill="none" stroke="#2563eb" stroke-width="3"/>
+        <path data-paulo-route="r3" d="M715,332 L640,260 L545,245 L456,282 L440,185 L370,152 L312,295 L456,282 Q550,395 692,485" fill="none" stroke="#d97706" stroke-width="2.8" stroke-dasharray="4,3"/>
+        <path data-paulo-route="r4" d="M692,485 L704,420 Q600,340 495,355 Q420,425 350,420 Q230,435 136,412 L138,358 L108,215 L85,175" fill="none" stroke="#dc2626" stroke-width="3" stroke-dasharray="8,4"/>
+        <g transform="translate(24, 528)">
+          <rect x="0" y="0" width="122" height="20" rx="5" fill="rgba(255,255,255,0.88)" stroke="#cbd5e1"/>
+          <line x1="12" y1="13" x2="108" y2="13" stroke="#334155" stroke-width="2"/>
+          <text x="60" y="8" fill="#334155" font-size="8.5" font-weight="800" text-anchor="middle">0 — 250 — 500 km</text>
+        </g>
       `,
       pins: [
         {
@@ -596,29 +661,36 @@
       centerLng: 41.0,
       defaultPin: 'ur',
       svgBg: `
-        <rect width="800" height="560" fill="#473824"/>
+        <rect width="800" height="560" fill="#eee5cf"/>
+        <!-- Relevo Montanhoso Zagros / Tauro -->
+        <path d="M300,0 L800,0 L800,295 Q685,240 580,145 Q440,70 300,90 Z" fill="#ddd2b5"/>
         <!-- Mar Mediterrâneo -->
-        <path d="M0,120 L235,140 L215,310 L130,360 L0,350 Z" fill="#0c4a6e"/>
+        <path d="M0,115 Q120,122 238,142 Q225,235 215,310 Q168,355 128,362 L0,350 Z" fill="#95cde8" stroke="#5aa9d6" stroke-width="1.4"/>
         <!-- Mar Vermelho -->
-        <path d="M165,425 L235,560 L190,560 L135,435 Z" fill="#075985"/>
+        <path d="M165,425 L235,560 L190,560 L135,435 Z" fill="#88c5e5" stroke="#5aa9d6" stroke-width="1.3"/>
         <!-- Golfo Pérsico -->
-        <path d="M675,415 L800,485 L800,560 L640,560 L635,445 Z" fill="#0c4a6e"/>
-        <!-- Arco do Crescente Fértil (faixa verde sutil) -->
-        <path d="M185,375 Q220,255 320,165 Q460,115 585,255 Q645,345 660,415 Q600,425 530,335 Q430,210 315,235 Q240,295 210,395 Z" fill="#15803d" opacity="0.28"/>
+        <path d="M675,415 Q745,455 800,485 L800,560 L640,560 Q636,495 635,445 Z" fill="#88c5e5" stroke="#5aa9d6" stroke-width="1.3"/>
+        <!-- Arco do Crescente Fértil (verde natural Google Terrain) -->
+        <path d="M185,375 Q220,255 320,165 Q460,115 585,255 Q645,345 660,415 Q600,425 530,335 Q430,210 315,235 Q240,295 210,395 Z" fill="#c7e2b2" opacity="0.72"/>
         <!-- Rios Tigre, Eufrates e Nilo -->
-        <path d="M465,80 Q545,165 590,260 Q630,340 658,415" fill="none" stroke="#38bdf8" stroke-width="3"/>
-        <path d="M395,95 Q420,185 495,255 Q560,330 650,415" fill="none" stroke="#38bdf8" stroke-width="3"/>
-        <path d="M108,350 Q118,440 112,560" fill="none" stroke="#38bdf8" stroke-width="3.5"/>
+        <path d="M465,75 Q545,165 590,260 Q630,340 658,415" fill="none" stroke="#3b97cc" stroke-width="3.2" stroke-linecap="round"/>
+        <path d="M395,90 Q420,185 495,255 Q560,330 650,415" fill="none" stroke="#3b97cc" stroke-width="3.2" stroke-linecap="round"/>
+        <path d="M108,350 Q118,440 112,560" fill="none" stroke="#3b97cc" stroke-width="4" stroke-linecap="round"/>
         <!-- Rota de Abraão (Ur -> Harã -> Canaã -> Egito) -->
-        <path d="M625,390 Q545,305 425,180 Q335,195 235,295 Q190,340 120,375" fill="none" stroke="#fbbf24" stroke-width="2.8" stroke-dasharray="7,4"/>
+        <path d="M625,390 Q545,305 425,180 Q335,195 235,295 Q190,340 120,375" fill="none" stroke="#d97706" stroke-width="3" stroke-dasharray="7,4"/>
         <!-- Rótulos -->
-        <text x="68" y="245" fill="#bae6fd" font-size="13" font-weight="800">MEDITERRÂNEO</text>
-        <text x="385" y="420" fill="#d6d3d1" font-size="14" font-weight="800" letter-spacing="3" opacity="0.55">DESERTO DA ARÁBIA</text>
-        <text x="530" y="210" fill="#bbf7d0" font-size="12" font-weight="800" letter-spacing="1.5">MESOPOTÂMIA</text>
-        <text x="72" y="450" fill="#fde68a" font-size="13" font-weight="800">EGITO</text>
-        <text x="700" y="265" fill="#fed7aa" font-size="13" font-weight="800">PÉRSIA</text>
-        <text x="480" y="310" fill="#7dd3fc" font-size="10.5">Rio Eufrates</text>
-        <text x="598" y="235" fill="#7dd3fc" font-size="10.5">Rio Tigre</text>
+        <text x="102" y="242" fill="#1e5a82" font-size="13" font-weight="800" text-anchor="middle">MEDITERRÂNEO</text>
+        <text x="385" y="428" fill="#78716c" font-size="13.5" font-weight="800" letter-spacing="3" opacity="0.72">DESERTO DA ARÁBIA</text>
+        <text x="530" y="205" fill="#166534" font-size="12" font-weight="800" letter-spacing="1.5">MESOPOTÂMIA</text>
+        <text x="72" y="452" fill="#57534e" font-size="13" font-weight="800">EGITO</text>
+        <text x="702" y="265" fill="#57534e" font-size="13" font-weight="800">PÉRSIA</text>
+        <text x="468" y="315" fill="#0369a1" font-size="10.5" font-weight="800">Rio Eufrates</text>
+        <text x="598" y="232" fill="#0369a1" font-size="10.5" font-weight="800">Rio Tigre</text>
+        <g transform="translate(24, 528)">
+          <rect x="0" y="0" width="122" height="20" rx="5" fill="rgba(255,255,255,0.88)" stroke="#cbd5e1"/>
+          <line x1="12" y1="13" x2="108" y2="13" stroke="#334155" stroke-width="2"/>
+          <text x="60" y="8" fill="#334155" font-size="8.5" font-weight="800" text-anchor="middle">0 — 250 — 500 km</text>
+        </g>
       `,
       pins: [
         {
@@ -713,26 +785,46 @@
       centerLng: 34.2,
       defaultPin: 'sinai',
       svgBg: `
-        <rect width="800" height="560" fill="#523f25"/>
-        <!-- Mar Mediterrâneo -->
-        <path d="M0,0 L465,0 L415,120 L280,145 L165,120 L0,130 Z" fill="#0c4a6e"/>
-        <!-- Delta do Nilo -->
-        <path d="M75,125 L145,125 L125,220 L95,220 Z" fill="#15803d" opacity="0.45"/>
-        <path d="M110,220 L102,560" fill="none" stroke="#38bdf8" stroke-width="5"/>
-        <!-- Mar Vermelho (Golfos de Suez e Ácaba) -->
-        <path d="M235,205 L360,445 L415,560 L355,560 L215,245 Z" fill="#0369a1" stroke="#38bdf8" stroke-width="1.5"/>
-        <path d="M485,295 L410,445 L385,445 L465,285 Z" fill="#0369a1" stroke="#38bdf8" stroke-width="1.5"/>
-        <!-- Mar Morto -->
-        <path d="M470,70 C486,70 490,115 486,155 C480,165 466,162 464,148 C462,115 462,70 470,70 Z" fill="#0284c7"/>
+        <defs>
+          <linearGradient id="sinaiLand" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#f1e8d2"/>
+            <stop offset="55%" stop-color="#e9dcc0"/>
+            <stop offset="100%" stop-color="#e0cfa9"/>
+          </linearGradient>
+        </defs>
+        <rect width="800" height="560" fill="url(#sinaiLand)"/>
+        <!-- Cadeia Granítica do Sul do Sinai + Planaltos de Edom/Moabe -->
+        <path d="M312,330 Q368,295 420,340 Q402,410 375,445 Q335,415 312,330 Z" fill="#d3c09b" opacity="0.82"/>
+        <path d="M510,55 Q585,120 620,255 Q560,290 500,250 Q492,155 510,55 Z" fill="#d9c9a6" opacity="0.68"/>
+        <!-- Mar Mediterrâneo (costa orgânica) -->
+        <path d="M0,0 L468,0 Q450,55 415,112 Q350,145 276,142 Q212,126 164,116 Q88,125 0,130 Z" fill="#95cde8"/>
+        <path d="M468,0 Q450,55 415,112 Q350,145 276,142 Q212,126 164,116 Q88,125 0,130" fill="none" stroke="#5aa9d6" stroke-width="1.6"/>
+        <!-- Delta Fértil do Nilo (múltiplos braços) -->
+        <path d="M45,122 Q110,115 175,120 L134,225 L92,225 Z" fill="#c2e0a8" opacity="0.88"/>
+        <path d="M110,222 Q106,385 102,560" fill="none" stroke="#3b97cc" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M110,222 Q86,168 65,122 M110,222 Q115,168 118,120 M110,222 Q140,172 156,120" fill="none" stroke="#3b97cc" stroke-width="2.4"/>
+        <!-- Lagoas Amargas + Canal Natural + Mar Vermelho (Golfos de Suez e Ácaba) -->
+        <path d="M214,132 Q218,168 228,200 C268,280 318,375 362,452 L416,560 L356,560 C310,468 262,360 212,248 Q208,195 214,132 Z" fill="#88c5e5" stroke="#4598c9" stroke-width="1.5"/>
+        <path d="M484,288 C462,340 434,398 408,452 L384,452 C412,395 440,336 466,282 Z" fill="#88c5e5" stroke="#4598c9" stroke-width="1.5"/>
+        <!-- Mar Morto & Vale do Jordão -->
+        <path d="M472,66 C488,66 492,115 486,158 C480,168 466,165 464,148 C461,114 462,66 472,66 Z" fill="#7ec4e8" stroke="#3b97cc" stroke-width="1.4"/>
+        <line x1="474" y1="0" x2="474" y2="66" stroke="#3b97cc" stroke-width="2.6"/>
         <!-- Rota do Êxodo -->
-        <path d="M150,158 L225,185 L252,250 Q285,325 368,382 Q415,310 432,195 Q495,245 535,195 Q545,120 495,72" fill="none" stroke="#fbbf24" stroke-width="3" stroke-dasharray="8,4"/>
+        <path d="M150,158 L225,185 L252,250 Q285,325 368,382 Q415,310 432,195 Q495,245 535,195 Q545,120 495,72" fill="none" stroke="#dc2626" stroke-width="3.2" stroke-dasharray="7,4"/>
         <!-- Rótulos -->
-        <text x="200" y="65" fill="#bae6fd" font-size="14" font-weight="800" letter-spacing="2">MAR MEDITERRÂNEO</text>
-        <text x="65" y="340" fill="#fde68a" font-size="14" font-weight="800">EGITO</text>
-        <text x="330" y="290" fill="#fed7aa" font-size="12" font-weight="800" letter-spacing="1.5">PENÍNSULA</text>
-        <text x="335" y="306" fill="#fed7aa" font-size="12" font-weight="800" letter-spacing="1.5">DO SINAI</text>
-        <text x="580" y="220" fill="#fde68a" font-size="12" font-weight="800">EDOM / MOABE</text>
-        <text x="615" y="375" fill="#fde68a" font-size="12" font-weight="800">MIDIÃ</text>
+        <text x="235" y="62" fill="#1e5a82" font-size="14" font-weight="800" letter-spacing="2.2" text-anchor="middle">MAR MEDITERRÂNEO</text>
+        <text x="58" y="340" fill="#57534e" font-size="14" font-weight="800" letter-spacing="1.5">EGITO</text>
+        <text x="355" y="285" fill="#78350f" font-size="12" font-weight="800" letter-spacing="1.5" text-anchor="middle">PENÍNSULA</text>
+        <text x="355" y="301" fill="#78350f" font-size="12" font-weight="800" letter-spacing="1.5" text-anchor="middle">DO SINAI</text>
+        <text x="585" y="218" fill="#57534e" font-size="12" font-weight="800">EDOM / MOABE</text>
+        <text x="615" y="375" fill="#57534e" font-size="12" font-weight="800">MIDIÃ</text>
+        <text x="285" y="425" fill="#1e5a82" font-size="10.5" font-weight="800" transform="rotate(62 285 425)">Golfo de Suez</text>
+        <text x="458" y="385" fill="#1e5a82" font-size="10.5" font-weight="800" transform="rotate(-62 458 385)">Golfo de Ácaba</text>
+        <g transform="translate(24, 528)">
+          <rect x="0" y="0" width="114" height="20" rx="5" fill="rgba(255,255,255,0.88)" stroke="#cbd5e1"/>
+          <line x1="12" y1="13" x2="100" y2="13" stroke="#334155" stroke-width="2"/>
+          <text x="56" y="8" fill="#334155" font-size="8.5" font-weight="800" text-anchor="middle">0 — 50 — 100 km</text>
+        </g>
       `,
       pins: [
         {
@@ -811,28 +903,34 @@
       centerLng: 35.2,
       defaultPin: 'carmelo',
       svgBg: `
-        <rect width="800" height="560" fill="#3f3320"/>
-        <path d="M0,0 L280,0 C262,85 230,210 175,355 L95,560 L0,560 Z" fill="#0c4a6e"/>
+        <rect width="800" height="560" fill="#eee8d6"/>
+        <path d="M0,0 L280,0 C262,85 230,210 175,355 L95,560 L0,560 Z" fill="#95cde8" stroke="#5aa9d6" stroke-width="1.5"/>
         <!-- Reino do Norte (Israel) -->
-        <path d="M265,65 L490,65 L470,320 L215,320 Z" fill="#1d4ed8" opacity="0.22"/>
+        <path d="M265,65 L490,65 L470,320 L215,320 Z" fill="#3b82f6" opacity="0.16"/>
         <!-- Reino do Sul (Judá) -->
-        <path d="M215,320 L465,320 L440,515 L155,490 Z" fill="#b45309" opacity="0.26"/>
+        <path d="M215,320 L465,320 L440,515 L155,490 Z" fill="#f59e0b" opacity="0.22"/>
         <!-- Linha de divisão Israel / Judá -->
-        <line x1="185" y1="322" x2="485" y2="322" stroke="#f87171" stroke-width="2.5" stroke-dasharray="7,4"/>
-        <text x="530" y="326" fill="#fca5a5" font-size="11" font-weight="800">FRONTEIRA (930 a.C.)</text>
+        <line x1="185" y1="322" x2="485" y2="322" stroke="#dc2626" stroke-width="2.6" stroke-dasharray="7,4"/>
+        <text x="515" y="326" fill="#b91c1c" font-size="11" font-weight="800">FRONTEIRA (930 a.C.)</text>
         <!-- Mar da Galileia, Jordão e Mar Morto -->
-        <ellipse cx="462" cy="148" rx="18" ry="30" fill="#0284c7" stroke="#7dd3fc" stroke-width="1.4"/>
-        <path d="M462,178 L452,385" fill="none" stroke="#38bdf8" stroke-width="3"/>
-        <ellipse cx="446" cy="452" rx="22" ry="64" fill="#0369a1" stroke="#38bdf8" stroke-width="1.4"/>
+        <ellipse cx="462" cy="148" rx="18" ry="30" fill="#7fc3eb" stroke="#3b97cc" stroke-width="1.4"/>
+        <path d="M462,178 L452,385" fill="none" stroke="#3b97cc" stroke-width="3.2"/>
+        <ellipse cx="446" cy="452" rx="22" ry="64" fill="#77bde8" stroke="#3b97cc" stroke-width="1.4"/>
         <!-- Estrada dos Reis (Transjordânia) -->
-        <path d="M585,80 Q575,260 560,520" fill="none" stroke="#a78bfa" stroke-width="2" stroke-dasharray="5,4"/>
-        <text x="598" y="255" fill="#ddd6fe" font-size="11" font-weight="700" transform="rotate(86 598 255)">ESTRADA DOS REIS</text>
+        <path d="M585,80 Q575,260 560,520" fill="none" stroke="#7c3aed" stroke-width="2.2" stroke-dasharray="5,4"/>
+        <text x="598" y="255" fill="#6d28d9" font-size="11" font-weight="800" transform="rotate(86 598 255)">ESTRADA DOS REIS</text>
         <!-- Rótulos -->
-        <text x="345" y="205" fill="#93c5fd" font-size="16" font-weight="900" letter-spacing="2">REINO DE ISRAEL</text>
-        <text x="345" y="223" fill="#bfdbfe" font-size="11">(10 Tribos • Norte)</text>
-        <text x="305" y="425" fill="#fcd34d" font-size="16" font-weight="900" letter-spacing="2">REINO DE JUDÁ</text>
-        <text x="305" y="443" fill="#fde68a" font-size="11">(Judá & Benjamim • Sul)</text>
-        <text x="160" y="425" fill="#fca5a5" font-size="11" font-weight="800">FILÍSTIA</text>
+        <text x="345" y="205" fill="#1d4ed8" font-size="15.5" font-weight="900" letter-spacing="2">REINO DE ISRAEL</text>
+        <text x="345" y="222" fill="#2563eb" font-size="11" font-weight="700">(10 Tribos • Norte)</text>
+        <text x="305" y="425" fill="#b45309" font-size="15.5" font-weight="900" letter-spacing="2">REINO DE JUDÁ</text>
+        <text x="305" y="442" fill="#d97706" font-size="11" font-weight="700">(Judá &amp; Benjamim • Sul)</text>
+        <text x="155" y="425" fill="#b91c1c" font-size="11" font-weight="800">FILÍSTIA</text>
+        <text x="95" y="240" fill="#1e5a82" font-size="13.5" font-weight="800" letter-spacing="2" text-anchor="middle">MEDITERRÂNEO</text>
+        <g transform="translate(24, 528)">
+          <rect x="0" y="0" width="110" height="20" rx="5" fill="rgba(255,255,255,0.88)" stroke="#cbd5e1"/>
+          <line x1="12" y1="13" x2="96" y2="13" stroke="#334155" stroke-width="2"/>
+          <text x="54" y="8" fill="#334155" font-size="8.5" font-weight="800" text-anchor="middle">0 — 25 — 50 km</text>
+        </g>
       `,
       pins: [
         {
@@ -920,6 +1018,48 @@
   ];
 
   // =========================================================================
+  // GAZETEER BÍBLICO INSTANTÂNEO OFFLINE (0ms • COORDENADAS GPS VERIFICADAS)
+  // =========================================================================
+  const BIBLICAL_GAZETTEER = [
+    { id: 'gz-damasco', name: 'Damasco', original: 'דַּמֶּשֶׂק (Dammeseq) / Δαμασκός', etymology: 'Terra Bem Regada / Cidade Antiga da Síria', lat: 33.5138, lng: 36.2765, altitude: '+680 m (Oásis do Rio Barada)', region: 'Síria (Arã)', period: 'AT & NT', summary: 'Uma das cidades continuamente habitadas mais antigas do mundo; cenário da conversão dramática de Saulo de Tarso no caminho de Damasco (Atos 9) e da Rua chamada Direita.', geography: 'Oásis fértil irrigado pelas águas que descem do Monte Hermom, ponto crucial da Via Maris e da Estrada dos Reis.', archaeology: 'Rua Direita (Via Recta) romana preservada na Cidade Velha e Casa/Capela de Ananias.', verses: ['Gênesis 15:2', '2 Reis 5:12', 'Atos 9:1-25'], relatedMapId: 'paulo' },
+    { id: 'gz-tarso', name: 'Tarso da Cilícia', original: 'Ταρσός (Tarsos)', etymology: 'Cidade Natal do Apóstolo Paulo', lat: 36.9165, lng: 34.8952, altitude: '+23 m (Planície da Cilícia)', region: 'Cilícia (Sul da Turquia)', period: 'Século I d.C.', summary: 'Próspero centro universitário estoico e cidade livre romana onde nasceu o apóstolo Paulo ("cidadão de cidade não insignificante", At 21:39) e onde aprendeu o ofício de fazer tendas.', geography: 'Situada às margens do Rio Cidno, próxima às Portas da Cilícia que ligavam a Ásia Menor à Síria.', archaeology: 'Estrada romana calçada com basalto, Portão de Cleópatra e Poço de Paulo.', verses: ['Atos 9:11', 'Atos 21:39', 'Atos 22:3'], relatedMapId: 'paulo' },
+    { id: 'gz-emaus', name: 'Emaús', original: 'Ἐμμαούς (Emmaous)', etymology: 'Fontes Termais', lat: 31.8394, lng: 34.9892, altitude: '+250 m (A 60 estádios / ~11 km de Jerusalém)', region: 'Colinas da Judeia', period: 'Século I d.C.', summary: 'Aldeia para onde caminhavam dois discípulos no domingo da ressurreição quando Jesus ressurreto caminhou com eles, expôs todas as Escrituras e se revelou ao partir o pão (Lc 24:13-35).', geography: 'Estrada descendente de Jerusalém em direção à planície costeira (Sefelá).', archaeology: 'Sítios históricos de Emaús-Nicópolis e Abu Ghosh com ruínas romanas e bizantinas.', verses: ['Lucas 24:13-35'], relatedMapId: 'jesus' },
+    { id: 'gz-betania', name: 'Betânia', original: 'בֵּית עַנְיָה / Βηθανία', etymology: 'Casa das Tâmaras / Casa dos Aflitos', lat: 31.7712, lng: 35.2615, altitude: '+660 m (Encosta Leste do Monte das Oliveiras)', region: 'Judeia (3 km a leste de Jerusalém)', period: 'Século I d.C.', summary: 'Lar acolhedor dos amigos de Jesus — Marta, Maria e Lázaro —, palco da ressurreição de Lázaro após quatro dias no túmulo (Jo 11) e da unção com nardo puro.', geography: 'Fica logo atrás da crista do Monte das Oliveiras, servindo de refúgio tranquilo para Jesus durante a Semana da Paixão.', archaeology: 'Túmulo tradicional de Lázaro escavado na rocha calcária da encosta.', verses: ['João 11:1-44', 'João 12:1-8', 'Lucas 24:50'], relatedMapId: 'jerusalem' },
+    { id: 'gz-cana', name: 'Caná da Galileia', original: 'Κανᾶ τῆς Γαλιλαίας', etymology: 'Lugar dos Juncos', lat: 32.7469, lng: 35.3389, altitude: '+280 m (Baixa Galileia, perto de Nazaré)', region: 'Galileia', period: 'Século I d.C.', summary: 'Aldeia onde Jesus realizou Seu primeiro milagre transformando água em vinho nas bodas (Jo 2), curou à distância o filho do oficial real (Jo 4) e terra natal de Natanael.', geography: 'Pequena aldeia rural nas colinas galileias próxima a Nazaré e ao Vale de Beit Netofa.', archaeology: 'Talhas de pedra calcária judaicas do século I (usadas para purificação ritual, Jo 2:6) descobertas na região.', verses: ['João 2:1-11', 'João 4:46-54', 'João 21:2'], relatedMapId: 'jesus' },
+    { id: 'gz-magdala', name: 'Magdala', original: 'מִגְדָּל (Migdal) / Μαγδαλά', etymology: 'Torre (de Salga de Peixes)', lat: 32.8331, lng: 35.5172, altitude: '-206 m (Margem Oeste do Mar da Galileia)', region: 'Galileia', period: 'Século I d.C.', summary: 'Próspero porto pesqueiro e cidade natal de Maria Madalena, fiel discípula e primeira testemunha da ressurreição de Cristo.', geography: 'Localizada na fértil Planície de Genesaré às margens do Mar da Galileia.', archaeology: 'Em 2009 foi escavada uma sinagoga intacta do século I d.C. contendo a famosa "Pedra de Magdala" com o mais antigo relevo da Menorá do Templo!', verses: ['Mateus 15:39', 'Lucas 8:2', 'João 20:1-18'], relatedMapId: 'jesus' },
+    { id: 'gz-betsaida', name: 'Betsaida', original: 'בֵּית צַיְדָא / Βηθσαϊδά', etymology: 'Casa da Pesca', lat: 32.9102, lng: 35.6305, altitude: '-200 m (Norte do Mar da Galileia)', region: 'Galileia / Golã', period: 'Século I d.C.', summary: 'Cidade natal dos apóstolos Pedro, André e Filipe (Jo 1:44), palco da cura do cego em duas etapas (Mc 8:22) e próxima à multiplicação dos pães.', geography: 'Situada na foz do Rio Jordão onde ele deságua no Mar da Galileia.', archaeology: 'Escavações em Et-Tell e El-Araj revelaram casas de pescadores, anzóis de ferro, chumbadas de rede e ruínas romanas.', verses: ['João 1:44', 'Marcos 8:22-26', 'Lucas 9:10'], relatedMapId: 'jesus' },
+    { id: 'gz-tabor', name: 'Monte Tabor', original: 'הַר תָּבוֹר (Har Tavor)', etymology: 'Altura / Umbigo da Terra', lat: 32.6869, lng: 35.3908, altitude: '+575 m (Eleva-se abruptamente 400m sobre o Vale de Jezreel)', region: 'Baixa Galileia', period: 'AT & NT', summary: 'Ponto de reunião do exército de Débora e Baraque contra Sísera (Jz 4) e local tradicional da Transfiguração de Jesus na presença de Moisés e Elias.', geography: 'Monte solitário em formato de cúpula perfeita com visão estratégica de todo o Vale de Jezreel.', archaeology: 'Fortificações antigas e basílica comemorativa no cume.', verses: ['Juízes 4:6-14', 'Salmos 89:12', 'Mateus 17:1-9'], relatedMapId: 'jesus' },
+    { id: 'gz-oliveiras', name: 'Monte das Oliveiras', original: 'הַר הַזֵּיתִים (Har HaZeitim)', etymology: 'Monte Coberto de Olivais', lat: 31.7784, lng: 35.2452, altitude: '+815 m (Superior ao Monte do Templo)', region: 'Leste de Jerusalém', period: 'AT & NT', summary: 'Cenário do choro de Jesus sobre Jerusalém, do Sermão Profético (Mt 24), da oração no Getsêmani, da Ascensão ao céu (At 1:9-12) e da promessa profética do retorno do Messias (Zc 14:4).', geography: 'Separado do Templo pelo Vale do Cedrom; oferece a vista panorâmica mais emblemática da Cidade Santa.', archaeology: 'Antigos túmulos judaicos do Segundo Templo e Capela da Ascensão.', verses: ['Zacarias 14:4', 'Mateus 24:3', 'Lucas 19:37-41', 'Atos 1:9-12'], relatedMapId: 'jerusalem' },
+    { id: 'gz-hermom', name: 'Monte Hermom', original: 'הַר חֶרְמוֹן (Har Chermon)', etymology: 'Monte Sagrado / Consagrado', lat: 33.4162, lng: 35.857, altitude: '+2.814 m (Pico mais alto das terras bíblicas)', region: 'Extremo Norte de Israel / Síria / Líbano', period: 'AT & NT', summary: 'Cume coberto de neve cuja condensação gera o famoso "orvalho de Hermom" celebrado no Salmo 133:3; principal candidato geográfico para a Transfiguração de Jesus logo após Cesareia de Filipe (Mt 17).', geography: 'O derretimento de suas neves alimenta as nascentes que formam o Rio Jordão.', archaeology: 'Mais de 20 pequenos santuários antigos escavados em suas encostas.', verses: ['Deuteronômio 3:8', 'Salmos 133:3', 'Mateus 17:1'], relatedMapId: 'jesus' },
+    { id: 'gz-ararate', name: 'Monte Ararate', original: 'הָרֵי אֲרָרָט (Harei Ararat)', etymology: 'Montanhas de Urartu (Armênia Antiga)', lat: 39.7024, lng: 44.2991, altitude: '+5.137 m (Vulcão nevado imponente)', region: 'Leste da Turquia (Antigo Reino de Urartu)', period: 'Gênesis / Dilúvio', summary: 'Região montanhosa onde repousou a Arca de Noé após as águas do Dilúvio baixarem (Gn 8:4), marco do recomeço da humanidade e da aliança do arco-íris.', geography: 'Maciço vulcânico de dois picos (Grande e Pequeno Ararate) na interseção da Turquia, Armênia e Irã.', archaeology: 'Inscrições cuneiformes assírias confirmam o poderoso Reino de Urartu ("Ararate" em hebraico).', verses: ['Gênesis 8:4', '2 Reis 19:37', 'Jeremias 51:27'], relatedMapId: 'crescente' },
+    { id: 'gz-esmirna', name: 'Esmirna (2ª das 7 Igrejas)', original: 'Σμύρνα (Smyrna)', etymology: 'Mirra (perfume que exala ao ser esmagado)', lat: 38.4192, lng: 27.1287, altitude: 'Nível do mar (atual Izmir, Turquia)', region: 'Ásia Menor', period: 'Século I d.C.', summary: 'Uma das duas igrejas do Apocalipse que não recebeu nenhuma repreensão de Cristo; exortada a ser "fiel até a morte" para receber a coroa da vida (Ap 2:8-11), pastoreada por Policarpo.', geography: 'Porto próspero e leal a Roma, centro do culto ao imperador.', archaeology: 'Ágora romana de Esmirna preservada no coração da cidade moderna.', verses: ['Apocalipse 2:8-11'], relatedMapId: 'paulo' },
+    { id: 'gz-pergamo', name: 'Pérgamo (3ª das 7 Igrejas)', original: 'Πέργαμος (Pergamos)', etymology: 'Cidadela Elevada (origem da palavra Pergaminho)', lat: 39.1325, lng: 27.1842, altitude: '+335 m (Acrópole íngreme)', region: 'Ásia Menor (atual Bergama, Turquia)', period: 'Século I d.C.', summary: 'Chamada por Cristo de "onde está o trono de Satanás" (Ap 2:13) devido ao colossal Altar de Zeus e ao templo de Augusto; famosa pela biblioteca de 200 mil pergaminhos.', geography: 'Acrópole vertiginosa com o teatro mais inclinado do mundo antigo.', archaeology: 'Fundações do Grande Altar de Zeus, Templo de Trajano e Asclépio (centro médico antigo).', verses: ['Apocalipse 2:12-17'], relatedMapId: 'paulo' },
+    { id: 'gz-tiatira', name: 'Tiatira (4ª das 7 Igrejas)', original: 'Θυάτειρα (Thyatira)', etymology: 'Cidade das Guildas Comerciais e Púrpura', lat: 38.9186, lng: 27.8364, altitude: '+95 m (atual Akhisar, Turquia)', region: 'Lídia, Ásia Menor', period: 'Século I d.C.', summary: 'Cidade natal de Lídia, vendedora de púrpura (At 16:14), e destinatária da carta mais longa das 7 Igrejas (Ap 2:18-29), elogiada pelo amor e serviço mas advertida contra o sincretismo.', geography: 'Situada num vale fértil famoso pelas guildas de tintureiros, ferreiros e tecelões.', archaeology: 'Ruínas da antiga basílica e colunas romanas no centro de Akhisar.', verses: ['Atos 16:14', 'Apocalipse 2:18-29'], relatedMapId: 'paulo' },
+    { id: 'gz-sardes', name: 'Sardes (5ª das 7 Igrejas)', original: 'Σάρδεις (Sardeis)', etymology: 'Antiga Capital do Rico Reino da Lídia', lat: 38.4883, lng: 28.0403, altitude: '+120 m (Sopé do Monte Tmolo)', region: 'Ásia Menor', period: 'Século I d.C.', summary: 'Advertida por Jesus: "tens nome de que vives e estás morto; sê vigilante!" (Ap 3:1-3) — alusão direta à sua história, pois sua acrópole "inexpugnável" caiu duas vezes por falta de vigília!', geography: 'Encravada num penhasco natural onde corria o Rio Pactolo rico em ouro.', archaeology: 'Templo monumental de Ártemis e a maior sinagoga antiga já descoberta na diáspora.', verses: ['Apocalipse 3:1-6'], relatedMapId: 'paulo' },
+    { id: 'gz-filadelfia', name: 'Filadélfia (6ª das 7 Igrejas)', original: 'Φιλαδέλφεια (Philadelpheia)', etymology: 'Amor Fraternal', lat: 38.3508, lng: 28.5172, altitude: '+189 m (atual Alaşehir, Turquia)', region: 'Ásia Menor', period: 'Século I d.C.', summary: 'Igreja elogiada sem repreensão, a quem Cristo abriu "uma porta aberta que ninguém pode fechar" e prometeu fazer do vencedor "coluna no santuário de Deus" (Ap 3:7-13).', geography: 'Região vulcânica sujeita a terremotos (por isso a metáfora de ser "coluna firme" que nunca mais sairá!).', archaeology: 'Pilares monumentais preservados da antiga igreja bizantina de São João.', verses: ['Apocalipse 3:7-13'], relatedMapId: 'paulo' },
+    { id: 'gz-laodiceia', name: 'Laodiceia (7ª das 7 Igrejas)', original: 'Λαοδίκεια (Laodikeia)', etymology: 'Justiça do Povo', lat: 37.8358, lng: 29.1075, altitude: '+280 m (Vale do Lico, perto de Hierápolis e Colossos)', region: 'Frígia, Ásia Menor', period: 'Século I d.C.', summary: 'Repreendida por ser "morna" (Ap 3:14-22): metrópole bancária riquíssima, famosa pela lã negra e pelo colírio frígio — daí Cristo oferecer ouro refinado, vestes brancas e colírio espiritual!', geography: 'Não tinha fonte própria: recebia água quente das termas de Hierápolis por aqueduto de 9 km, que chegava literalmente MORNA e mineralizada!', archaeology: 'Tubulações de pedra calcificadas pelo carbonato de cálcio do aqueduto, dois teatros e igreja do séc. IV.', verses: ['Colossenses 4:16', 'Apocalipse 3:14-22'], relatedMapId: 'paulo' },
+    { id: 'gz-colossos', name: 'Colossos', original: 'Κολοσσαί (Kolossai)', etymology: 'Cidade do Vale do Lico', lat: 37.7867, lng: 29.2611, altitude: '+360 m (16 km de Laodiceia)', region: 'Frígia, Ásia Menor', period: 'Século I d.C.', summary: 'Igreja fundada por Epafras e destinatária das epístolas de Paulo aos Colossenses e a Filemom (onde vivia o escravo Onésimo), exaltando a supremacia absoluta de Cristo.', geography: 'Banhada pelas águas frias e refrescantes que desciam do Monte Cadmo.', archaeology: 'Grande tell (colina arqueológica) ainda aguardando escavação extensiva.', verses: ['Colossenses 1:1-2', 'Filemom 1:1-2'], relatedMapId: 'paulo' },
+    { id: 'gz-tessalonica', name: 'Tessalônica', original: 'Θεσσαλονίκη (Thessalonikē)', etymology: 'Capital da Província da Macedônia', lat: 40.6401, lng: 22.9444, altitude: 'Nível do mar (Golfo Termaico, Grécia)', region: 'Macedônia', period: 'Século I d.C.', summary: 'Metrópole portuária na Via Egnácia onde Paulo pregou por três sábados (At 17:1-9) e para a qual escreveu 1 e 2 Tessalonicenses sobre a esperança da volta de Cristo.', geography: 'Porto estratégico entre o Oriente e Roma, tornando a fé da igreja conhecida "em todo lugar" (1 Ts 1:8).', archaeology: 'Fórum Romano, Arco de Galério e inscrições confirmando o título raro "politarcas" usado por Lucas em Atos 17:6!', verses: ['Atos 17:1-9', '1 Tessalonicenses 1:1-8'], relatedMapId: 'paulo' },
+    { id: 'gz-bereia', name: 'Bereia', original: 'Βέροια (Beroia)', etymology: 'Cidade dos Cristãos Nobres', lat: 40.5244, lng: 22.2024, altitude: '+128 m (Sopé do Monte Vermio, Grécia)', region: 'Macedônia', period: 'Século I d.C.', summary: 'Imortalizada pelo elogio bíblico em Atos 17:11: seus moradores receberam a Palavra com avidez, "examinando as Escrituras todos os dias para ver se as coisas eram de fato assim".', geography: 'Cidade interiorana tranquila a cerca de 75 km a sudoeste de Tessalônica.', archaeology: 'Tribuna (Bema) memorial do apóstolo Paulo com belos mosaicos históricos.', verses: ['Atos 17:10-14', 'Atos 20:4'], relatedMapId: 'paulo' },
+    { id: 'gz-tiro', name: 'Tiro', original: 'צֹר (Tsor) / Τύρος', etymology: 'Rocha (Ilha-Fortaleza Fenícia)', lat: 33.2705, lng: 35.2038, altitude: 'Nível do mar (Sul do Líbano)', region: 'Fenícia', period: 'AT & NT', summary: 'Famosa potência marítima fenícia do rei Hirão (cedros do Templo de Salomão), alvo da profecia de Ezequiel 26, região visitada por Jesus (mulher siro-fenícia, Mc 7) e por Paulo (At 21).', geography: 'Originalmente dividida entre a cidade continental e a ilha fortificada, unida ao continente pelo aterro militar construído por Alexandre, o Grande (332 a.C.).', archaeology: 'Hipódromo romano monumental, arcos de triunfo e necrópole fenícia (Patrimônio UNESCO).', verses: ['1 Reis 5:1', 'Ezequiel 26:1-14', 'Marcos 7:24-30', 'Atos 21:3-6'], relatedMapId: 'jesus' },
+    { id: 'gz-sidom', name: 'Sidom', original: 'צִידוֹן (Tsidon) / Σιδών', etymology: 'Pescaria / Cidade Fenícia Irmã de Tiro', lat: 33.5571, lng: 35.3729, altitude: 'Nível do mar (Costa do Líbano)', region: 'Fenícia', period: 'AT & NT', summary: 'Antigo porto fenício mencionado desde Gênesis 10; em sua região (Sarepta) Elias foi sustentado pela viúva durante a seca, e nela o centurião Júlio permitiu que Paulo visitasse amigos rumo a Roma (At 27:3).', geography: 'Porto natural protegido por ilhotas rochosas na costa do Mediterrâneo.', archaeology: 'Templo fenício de Eshmoun e castelo marítimo sobre o antigo porto.', verses: ['1 Reis 17:9', 'Mateus 15:21', 'Atos 27:3'], relatedMapId: 'jesus' },
+    { id: 'gz-jope', name: 'Jope (Jafa)', original: 'יָפוֹ (Yafo) / Ἰόππη', etymology: 'Bela / Formosura', lat: 32.0543, lng: 34.7517, altitude: '+35 m (Promontório sobre o Mediterrâneo)', region: 'Costa de Israel (atual Tel Aviv-Jafa)', period: 'AT & NT', summary: 'Principal porto antigo de Jerusalém: de onde Jonas embarcou fugindo para Társis (Jn 1:3), onde Pedro ressuscitou Dorcas (At 9:36) e teve a visão do lençol no terraço da casa de Simão, o curtidor (At 10).', geography: 'Único porto natural rochoso na costa sul de Israel.', archaeology: 'Cidade Antiga de Jafa, portão egípcio de Ramsés II e zona portuária histórica.', verses: ['2 Crônicas 2:16', 'Jonas 1:3', 'Atos 9:36-43', 'Atos 10:5-23'], relatedMapId: 'jesus' },
+    { id: 'gz-silo', name: 'Siló', original: 'שִׁילֹה (Shiloh)', etymology: 'Lugar de Repouso / Tranquilidade', lat: 32.0558, lng: 35.2895, altitude: '+715 m (Montes de Efraim)', region: 'Samaria / Efraim', period: 'Josué, Juízes & 1 Samuel', summary: 'Primeira capital espiritual de Israel após a conquista (Js 18:1): abrigou o Tabernáculo e a Arca da Aliança por 369 anos; local da oração de Ana e do chamado do menino Samuel (1 Sm 1–3).', geography: 'Bacia protegida no centro geográfico das 12 tribos, acessível de norte a sul.', archaeology: 'Escavações em Tel Shiloh revelaram uma plataforma retangular com as dimensões exatas do pátio do Tabernáculo e enorme depósito de jarros de armazenamento e ossos de animais sacrificiais!', verses: ['Josué 18:1', '1 Samuel 1:3-28', '1 Samuel 3:1-21', 'Jeremias 7:12'], relatedMapId: 'reinos' },
+    { id: 'gz-betel', name: 'Betel', original: 'בֵּית־אֵל (Beit-El)', etymology: 'Casa de Deus', lat: 31.9417, lng: 35.2219, altitude: '+880 m (17 km ao norte de Jerusalém)', region: 'Rota dos Patriarcas', period: 'Patriarcas & Reis', summary: 'Onde Abraão ergueu um altar ao chegar a Canaã (Gn 12:8) e onde Jacó sonhou com a escada que tocava o céu com anjos subindo e descendo, declarando: "Este lugar é a Casa de Deus!" (Gn 28:17).', geography: 'Entroncamento elevado na Rota dos Patriarcas.', archaeology: 'Sítio de Beitin com muralhas da Idade do Bronze e estrato de destruição.', verses: ['Gênesis 12:8', 'Gênesis 28:10-22', '1 Reis 12:29'], relatedMapId: 'reinos' },
+    { id: 'gz-engedi', name: 'En-Gedi', original: 'עֵין גֶּדִי (Ein Gedi)', etymology: 'Fonte do Cabrito', lat: 31.4667, lng: 35.3833, altitude: '-390 m (Oásis na margem oeste do Mar Morto)', region: 'Deserto da Judeia', period: '1 Samuel & Cantares', summary: 'Oásis deslumbrante com cachoeiras e cavernas no meio do deserto onde Davi se refugiou do rei Saul e poupou-lhe a vida cortando apenas a orla do manto (1 Sm 24), inspirando vários Salmos.', geography: 'Contraste dramático entre o deserto rochoso escaldante e as nascentes de água doce cristalina.', archaeology: 'Cavernas naturais, terraços agrícolas antigos e sinagoga bizantina com famoso mosaico.', verses: ['1 Samuel 23:29', '1 Samuel 24:1-22', 'Cantares 1:14', 'Ezequiel 47:10'], relatedMapId: 'reinos' },
+    { id: 'gz-qumran', name: 'Qumran (Manuscritos do Mar Morto)', original: 'חִרְבַּת קוּמְרָן', etymology: 'Sítio dos Rolos do Mar Morto', lat: 31.7414, lng: 35.4594, altitude: '-370 m (Extremo Noroeste do Mar Morto)', region: 'Deserto da Judeia', period: 'c. 200 a.C. – 68 d.C.', summary: 'Comunidade judaica (essênios) que preservou em 11 cavernas os Manuscritos do Mar Morto — incluindo o Rolo Completo de Isaías, 1.000 anos mais antigo que os manuscritos anteriores, confirmando a fidelidade bíblica!', geography: 'Clima hiperárido que preservou pergaminhos de couro e papiros por dois milênios.', archaeology: 'Scriptorium, tanques rituais (mikvaot) e as 11 cavernas dos manuscritos descobertas a partir de 1947.', verses: ['Isaías 40:3', 'Lucas 3:2-4'], relatedMapId: 'jesus' },
+    { id: 'gz-susa', name: 'Susa (Capital Persa)', original: 'שׁוּשַׁן (Shushan)', etymology: 'Lírio / Fortaleza Real da Pérsia', lat: 32.1892, lng: 48.2578, altitude: '+87 m (Sudoeste do Irã atual)', region: 'Elão / Império Medo-Persa', period: 'Ester, Neemias & Daniel', summary: 'Palácio de inverno dos reis persas onde a rainha Ester intercedeu para salvar o povo judeu, onde Neemias servia como copeiro do rei Artaxerxes (Ne 1:1) e onde Daniel recebeu a visão de Dn 8.', geography: 'Planície quente do Elão, escolhida pelos reis persas para escapar do inverno rigoroso de Persépolis.', archaeology: 'Palácio de Dario I e Xerxes (Assuero) escavado com precisão que confirma cada detalhe arquitetônico de Ester 1!', verses: ['Neemias 1:1', 'Ester 1:2', 'Daniel 8:2'], relatedMapId: 'crescente' },
+    { id: 'gz-alexandria', name: 'Alexandria', original: 'Ἀλεξάνδρεια (Alexandreia)', etymology: 'Metrópole Cultural do Egito', lat: 31.2001, lng: 29.9187, altitude: 'Nível do mar (Delta Oeste do Nilo)', region: 'Egito', period: 'Período Intertestamentário & NT', summary: 'Berço da tradução da Septuaginta (LXX — o AT traduzido para o grego que os apóstolos citavam!), cidade natal do eloquente pregador Apolo (At 18:24) e sede da Igreja fundada por Marcos.', geography: 'Maior porto intelectual do Mediterrâneo antigo, célebre pelo Farol e pela Grande Biblioteca.', archaeology: 'Catacumbas romanas, Coluna de Pompeu e vestígios submersos do antigo porto real.', verses: ['Atos 6:9', 'Atos 18:24', 'Atos 27:6'], relatedMapId: 'paulo' },
+    { id: 'gz-creta', name: 'Ilha de Creta (Bons Portos)', original: 'Κρήτη (Krētē)', etymology: 'Maior Ilha do Mar Egeu', lat: 35.2401, lng: 24.8093, altitude: 'Montanhas até +2.456 m', region: 'Mar Mediterrâneo', period: 'Atos 27 & Epístola a Tito', summary: 'Ilha onde o navio de Paulo abrigou-se em Bons Portos antes da tempestade Euroaquilão (At 27:7-13) e onde Paulo deixou Tito para organizar as igrejas e constituir presbíteros (Tt 1:5).', geography: 'Barreira montanhosa de 260 km no sul do Egeu; sua costa sul oferecia abrigo contra ventos do norte.', archaeology: 'Baía de Kali Limenes (Bons Portos) conserva até hoje o nome bíblico original!', verses: ['Atos 2:11', 'Atos 27:7-13', 'Tito 1:5'], relatedMapId: 'paulo' },
+    { id: 'gz-malta', name: 'Ilha de Malta (Melita)', original: 'Μελίτη (Melitē)', etymology: 'Refúgio / Ilha do Mel', lat: 35.948, lng: 14.3875, altitude: 'Ilha calcária no Mediterrâneo Central', region: 'Sul da Sicília', period: 'Atos 28 (c. 60 d.C.)', summary: 'Ilha do naufrágio de Paulo sem nenhuma perda de vida (At 27–28), onde sobreviveu ileso à picada de uma víbora, curou o pai de Públio e evangelizou os moradores durante três meses de inverno.', geography: 'Situada exatamente na trajetória de deriva dos ventos nordeste (Euroaquilão) vindos de Creta.', archaeology: 'Baía de São Paulo (St. Paul’s Bay) e catacumbas cristãs primitivas de Rabat.', verses: ['Atos 28:1-11'], relatedMapId: 'paulo' },
+    { id: 'gz-chipre', name: 'Ilha de Chipre (Salamina & Pafos)', original: 'Κύπρος (Kypros)', etymology: 'Ilha do Cobre', lat: 34.772, lng: 32.4297, altitude: 'Montes Troodos até +1.952 m', region: 'Mediterrâneo Oriental', period: 'Atos 13', summary: 'Terra natal de Barnabé (At 4:36) e primeira parada da 1ª viagem missionária: em Pafos o procônsul Sérgio Paulo converteu-se após o confronto com o mago Elimas (At 13:4-12).', geography: 'A apenas 100 km da costa da Síria, ponte natural a partir de Antioquia.', archaeology: 'Inscrição grega com o nome de "Sérgio Paulo, procônsul", e ruínas de Pafos e Salamina.', verses: ['Atos 4:36', 'Atos 13:4-13'], relatedMapId: 'paulo' },
+    { id: 'gz-galileia-mar', name: 'Mar da Galileia (Lago de Genesaré)', original: 'יָם כִּנֶּרֶת (Yam Kinneret)', etymology: 'Lago em Forma de Harpa (Kinnor)', lat: 32.8231, lng: 35.5831, altitude: '-212 m abaixo do nível do mar', region: 'Galileia', period: 'Evangelhos', summary: 'Lago de água doce de 21×13 km onde Jesus chamou os pescadores, acalmou a tempestade, andou sobre as águas e preparou o desjejum na praia após a ressurreição (Jo 21).', geography: 'Cercado por desfiladeiros das Colinas de Golã, o choque de ventos frios com o ar quente da bacia a -212m provoca tempestades súbitas até hoje!', archaeology: '"Barco da Galileia" do século I d.C. perfeitamente preservado na lama e descoberto em 1986.', verses: ['Mateus 4:18', 'Marcos 4:35-41', 'João 21:1-14'], relatedMapId: 'jesus' },
+    { id: 'gz-mar-morto', name: 'Mar Morto (Mar Salgado)', original: 'יָם הַמֶּלַח (Yam HaMelach)', etymology: 'Mar de Sal (Ponto Mais Baixo da Terra)', lat: 31.559, lng: 35.4732, altitude: '-430 m abaixo do nível do mar', region: 'Vale do Rift / Judeia e Moabe', period: 'AT & NT', summary: 'Ponto terrestre mais baixo do planeta (~34% de salinidade, sem vida marinha), limite da Planície de Sodoma/Gomorra e palco da visão profética de Ezequiel 47 onde suas águas serão curadas.', geography: 'Recebe as águas do Rio Jordão mas não tem saída, evaporando sob o calor do deserto.', archaeology: 'Sítios vizinhos de Massada, Qumran, En-Gedi e Bab edh-Dhra.', verses: ['Gênesis 14:3', 'Josué 3:16', 'Ezequiel 47:8-10'], relatedMapId: 'jesus' },
+    { id: 'gz-jordao', name: 'Rio Jordão (Betânia Além-Jordão)', original: 'נְהַר הַיַּרְדֵּן (HaYarden)', etymology: 'O Que Desce', lat: 31.8369, lng: 35.5469, altitude: 'Desce de +380 m (Hermom) a -430 m (Mar Morto)', region: 'Vale do Jordão', period: 'AT & NT', summary: 'Aberto milagrosamente para Josué e Israel entrarem em Canaã (Js 3), cenário da cura de Naamã (2 Rs 5), do ministério de João Batista e do Batismo de Jesus quando o céu se abriu (Mt 3:13-17).', geography: 'Percorre um vale de falha geológica sinuoso entre o Mar da Galileia e o Mar Morto.', archaeology: 'Sítio de Qasr el-Yahud / Al-Maghtas (Betânia Além-Jordão, Patrimônio UNESCO).', verses: ['Josué 3:14-17', '2 Reis 5:10-14', 'Mateus 3:13-17'], relatedMapId: 'jesus' },
+    { id: 'gz-petra', name: 'Petra / Sela (Edom)', original: 'סֶלַע (Sela) / Πέτρα', etymology: 'A Rocha / Fortaleza dos Edomitas e Nabateus', lat: 30.3285, lng: 35.4444, altitude: '+810 m (Desfiladeiro Siq)', region: 'Edom (Jordânia atual)', period: 'AT (Obadias / 2 Reis) & Era de Paulo', summary: 'Fortaleza esculpida na rocha rosada em Edom ("tu que habitas nas fendas das rochas", Obadias 1:3) e capital do Reino Nabateu (Arábia) onde Paulo passou tempo após sua conversão (Gl 1:17; 2 Co 11:32).', geography: 'Acessível por um cânion estreito de 1,2 km com paredões de 80 metros de altura.', archaeology: 'Fachadas monumentais esculpidas na rocha (Al-Khazneh), sistema hidráulico nabateu e teatro.', verses: ['2 Reis 14:7', 'Obadias 1:3', 'Gálatas 1:17'], relatedMapId: 'exodo' },
+  ];
+
+  // =========================================================================
   // RENDERIZAÇÃO: 1. LÉXICO TRILÍNGUE (HEBRAICO, ARAMAICO & GREGO KOINÉ)
   // =========================================================================
   function getMergedLexicon(host) {
@@ -936,26 +1076,30 @@
 
   function renderInlineAudioBarHtml(host) {
     const esc = host.esc;
-    const audioSt = host.getStudyAudioState ? host.getStudyAudioState() : { status: 'idle', rate: 1.0, voiceGender: 'male', title: '' };
+    const audioSt = host.getStudyAudioState ? host.getStudyAudioState() : { status: 'idle', rate: 1.0, voiceGender: 'male', audioEngineMode: 'hd', title: '' };
     const isActive = audioSt.status && audioSt.status !== 'idle';
     const isLoading = audioSt.status === 'loading';
     const isPaused = audioSt.status === 'paused';
     const rate = Number(audioSt.rate || 1.0);
     const isMale = audioSt.voiceGender !== 'female';
+    const isInstant = audioSt.audioEngineMode === 'instant';
     const rates = [0.75, 0.85, 1.0, 1.15, 1.25, 1.5, 1.75, 2.0];
 
     const statusTxt = isLoading
-      ? `⏳ Gerando áudio: ${audioSt.title || ''}...`
+      ? `⏳ Preparando áudio: ${audioSt.title || ''}...`
       : isPaused
       ? `⏸ Pausado: ${audioSt.title || ''}`
       : isActive
-      ? `🔊 Tocando: ${audioSt.title || ''}`
+      ? `${audioSt.fromCache ? '⚡ Cache 0ms' : '🔊 Tocando'}: ${audioSt.title || ''}`
       : '🎙️ Pronto • Clique em Pronúncia ou Ouvir Exegese nos cartões';
 
     return `
       <div class="lex-voice-control-bar" id="lex-inline-audio-bar">
         <div class="lex-voice-status" id="lex-audio-status-txt">${esc(statusTxt)}</div>
         <div class="lex-voice-actions">
+          <button class="chip ${isInstant ? 'active' : ''}" id="lex-audio-engine-btn" style="padding:4px 9px;font-size:11.5px;" title="Alternar entre Voz HD (Gemini Neural com Chunking + Cache 0ms) e Voz Instantânea (< 0.1s)">
+            ${isInstant ? '⚡ Rápida (<0.1s)' : '✨ Voz HD'}
+          </button>
           <div style="display:flex;align-items:center;gap:4px;">
             <button class="chip ${isMale ? 'active' : ''}" id="lex-voice-male" style="padding:4px 9px;font-size:11.5px;">👨 Masc.</button>
             <button class="chip ${!isMale ? 'active' : ''}" id="lex-voice-female" style="padding:4px 9px;font-size:11.5px;">👩 Fem.</button>
@@ -984,12 +1128,20 @@
     const rateSel = container.querySelector('#lex-audio-rate-sel');
     const maleBtn = container.querySelector('#lex-voice-male');
     const femBtn = container.querySelector('#lex-voice-female');
+    const engBtn = container.querySelector('#lex-audio-engine-btn');
 
     if (pauseBtn) pauseBtn.onclick = () => host.pauseResumeStudyAudio?.();
     if (stopBtn) stopBtn.onclick = () => host.stopStudyAudio?.();
     if (rateSel) rateSel.onchange = (e) => host.setStudyAudioRate?.(Number(e.target.value));
     if (maleBtn) maleBtn.onclick = () => { host.setVoiceGender?.('male'); renderLexiconView(container, host); };
     if (femBtn) femBtn.onclick = () => { host.setVoiceGender?.('female'); renderLexiconView(container, host); };
+    if (engBtn) {
+      engBtn.onclick = () => {
+        const cur = host.getStudyAudioState ? host.getStudyAudioState().audioEngineMode : 'hd';
+        host.setAudioEngineMode?.(cur === 'instant' ? 'hd' : 'instant');
+        renderLexiconView(container, host);
+      };
+    }
   }
 
   function langNameFull(code) {
@@ -1119,6 +1271,12 @@ Retorne ESTRITAMENTE um JSON válido:
         };
         studyState.transResult = resultObj;
         host.addTranslatorHistory?.(resultObj);
+        // Speculative Prefetch: pré-aquece silenciosamente a pronúncia original em background (0ms ao clicar!)
+        const origLang = resultObj.targetLang !== 'pt' ? resultObj.targetLang : resultObj.sourceLang;
+        const spokenPreview = resultObj.targetLang !== 'pt'
+          ? `${resultObj.translatedText} ... ${resultObj.phonetic || resultObj.transliteration}`
+          : `${resultObj.sourceText} ... ${resultObj.phonetic || resultObj.transliteration} ... Tradução: ${resultObj.translatedText}`;
+        host.prefetchStudyPronunciation?.(spokenPreview, { mode: 'original', langLabel: langNameFull(origLang) });
         host.showToast('🌐 Tradução bíblica exegética concluída!', 'success');
       } else {
         host.showToast(`Não foi possível traduzir agora: ${res?.error || 'tente novamente'}`, 'warning');
@@ -1467,8 +1625,8 @@ Retorne ESTRITAMENTE um JSON válido:
 
     container.innerHTML = `
       <div class="card study-hero-card">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
-          <div style="min-width:0;flex:1;">
+        <div class="study-hero-header">
+          <div class="study-hero-text">
             <div class="study-kicker">📜 LINGUÍSTICA BÍBLICA • DICIONÁRIO + TRADUTOR INTERLINEAR + VOZ HUMANA HD</div>
             <h2 style="margin:4px 0 4px;font-size:19px;font-weight:900;">${isTranslator ? 'Tradutor Bíblico Trilíngue & Interlinear' : 'Dicionário Bíblico Trilíngue Autodidata'}</h2>
             <p style="margin:0;font-size:13px;color:var(--text-muted);line-height:1.45;">
@@ -1798,14 +1956,19 @@ Retorne ESTRITAMENTE um JSON válido:
   }
 
   // =========================================================================
-  // RENDERIZAÇÃO: 2. ATLAS BÍBLICO INTERATIVO EM ALTA RESOLUÇÃO (SVG + SATÉLITE + PESQUISA LIVRE)
+  // RENDERIZAÇÃO: 2. ATLAS BÍBLICO HD (GOOGLE TERRAIN + CAMADAS GOOGLE + GAZETEER 0ms)
   // =========================================================================
+  const ATLAS_GEO_STOPWORDS = new Set(['de', 'do', 'da', 'dos', 'das', 'em', 'no', 'na', 'nos', 'nas', 'monte', 'mt', 'rio', 'mar', 'lago', 'vale', 'ilha', 'cidade', 'terra', 'regiao', 'região', 'santo', 'santa']);
+
   function getAllAtlasIndex(host) {
     const list = [];
     ATLAS_MAPS.forEach((m) => {
       (m.pins || []).forEach((p) => {
         list.push({ type: 'builtin', mapId: m.id, mapTitle: m.title, pin: p });
       });
+    });
+    BIBLICAL_GAZETTEER.forEach((gp) => {
+      list.push({ type: 'gazetteer', mapId: gp.relatedMapId || 'jesus', mapTitle: 'Gazeteer Bíblico GPS', pin: gp });
     });
     const customPlaces = host.getCustomAtlas ? host.getCustomAtlas() : [];
     customPlaces.forEach((cp) => {
@@ -1814,68 +1977,104 @@ Retorne ESTRITAMENTE um JSON válido:
     return list;
   }
 
-  async function searchAtlasPlaceWithAi(query, container, host) {
+  function scoreAtlasEntryMatch(entry, normQ, host) {
+    if (!normQ) return 0;
+    const p = entry.pin;
+    const normName = host.normalizeForRag(p.name);
+    const normFull = host.normalizeForRag(`${p.name} ${p.original} ${p.region} ${p.etymology} ${p.summary} ${(p.verses || []).join(' ')}`);
+
+    if (normName === normQ) return 100;
+    if (normName.includes(normQ)) return 85;
+
+    // Matching inteligente por tokens (ex: "monte horebe" -> encontra "Monte Sinai / Horebe" em 0ms!)
+    const allTokens = normQ.split(/\s+/).filter((t) => t.length >= 2);
+    const sigTokens = allTokens.filter((t) => !ATLAS_GEO_STOPWORDS.has(t));
+    const checkTokens = sigTokens.length > 0 ? sigTokens : allTokens;
+    if (checkTokens.length === 0) return 0;
+
+    if (checkTokens.every((t) => normName.includes(t))) return 78;
+    if (checkTokens.every((t) => normFull.includes(t))) return 55;
+    return 0;
+  }
+
+  function buildGoogleMapsEmbedUrl(lat, lng, zoom, layer) {
+    const z = Math.max(5, Math.min(18, Number(zoom || 12)));
+    const q = `${lat.toFixed(5)},${lng.toFixed(5)}`;
+    let t = 'p'; // terrain (relevo)
+    let extra = '';
+    if (layer === 'satellite') t = 'k';
+    else if (layer === 'hybrid') t = 'h';
+    else if (layer === 'terrain') t = 'p';
+    else if (layer === 'roadmap') t = 'm';
+    else if (layer === 'traffic') { t = 'm'; extra = '&layer=t'; }
+    else if (layer === 'transit') { t = 'm'; extra = '&layer=r'; }
+    return `https://maps.google.com/maps?q=${encodeURIComponent(q)}&ll=${encodeURIComponent(q)}&t=${t}${extra}&z=${z}&hl=pt-BR&ie=UTF8&iwloc=&output=embed`;
+  }
+
+  async function searchAtlasPlaceWithAi(query, container, host, { forceAi = false } = {}) {
     const q = String(query || '').trim();
     if (!q) {
-      host.showToast('Digite um lugar bíblico (ex: Damasco, Tarso, Emaús, Monte Tabor, Laodiceia) para pesquisar.', 'info');
+      host.showToast('Digite um lugar bíblico (ex: Monte Horebe, Damasco, Tarso, Emaús, Laodiceia) para pesquisar.', 'info');
       return;
     }
 
-    // 1. Verifica primeiro se já existe correspondência exata ou forte na base offline + salvos
-    const allIdx = getAllAtlasIndex(host);
-    const normQ = host.normalizeForRag(q);
-    const exactMatch = allIdx.find((entry) => {
-      const nName = host.normalizeForRag(entry.pin.name);
-      return nName === normQ || nName.startsWith(normQ + ' ') || nName.includes(normQ);
-    });
+    // 1. Busca instantânea (0ms) com fuzzy matching nos 6 Mapas HD + Gazeteer 36+ locais + salvos
+    if (!forceAi) {
+      const allIdx = getAllAtlasIndex(host);
+      const normQ = host.normalizeForRag(q);
+      const ranked = allIdx
+        .map((entry) => ({ entry, score: scoreAtlasEntryMatch(entry, normQ, host) }))
+        .filter((x) => x.score >= 55)
+        .sort((a, b) => b.score - a.score);
 
-    if (exactMatch) {
-      if (exactMatch.type === 'custom') {
-        studyState.atlasCustomPlaceId = exactMatch.pin.id;
-        studyState.atlasViewMode = 'satellite';
-      } else {
-        studyState.atlasCustomPlaceId = null;
-        studyState.atlasMapId = exactMatch.mapId;
-        studyState.atlasPinId = exactMatch.pin.id;
+      if (ranked.length > 0) {
+        const best = ranked[0].entry;
+        if (best.type === 'builtin') {
+          studyState.atlasCustomPlaceId = null;
+          studyState.atlasMapId = best.mapId;
+          studyState.atlasPinId = best.pin.id;
+        } else {
+          studyState.atlasCustomPlaceId = best.pin.id;
+          studyState.atlasViewMode = 'satellite';
+          studyState.atlasRealZoom = 12;
+        }
+        studyState.atlasQuery = '';
+        host.showToast(`⚡ Local encontrado instantaneamente: ${best.pin.name}`, 'success');
+        renderAtlasView(container, host);
+        return;
       }
-      studyState.atlasQuery = '';
-      host.showToast(`📍 Local encontrado no Atlas: ${exactMatch.pin.name}`, 'success');
-      renderAtlasView(container, host);
-      return;
     }
 
-    // 2. Pesquisa geográfica global via Gemini Pro + GPS real
+    // 2. Fast-Path IA + GPS Real (timeout curto 9.5s + maxOutputTokens enxuto) para qualquer lugar fora dos ~70 locais offline
     const apiKey = host.getGeminiKey();
     if (!apiKey || !navigator.onLine) {
-      host.showToast(`"${q}" não está nos pinos offline. Conecte sua chave Gemini Pro online para localizar qualquer lugar bíblico no GPS.`, 'warning');
+      host.showToast(`"${q}" não está na base offline. Conecte sua chave Gemini Pro online para localizar no GPS.`, 'warning');
       return;
     }
 
     studyState.atlasSearching = true;
     renderAtlasView(container, host);
 
-    const prompt = `Você é um Doutor em Geografia Bíblica, Cartografia Histórica e Arqueologia do Antigo Oriente Próximo e Mediterrâneo.
-O usuário pesquisou no Atlas Bíblico o local ou tema geográfico: "${q}".
-Forneça um dossiê geográfico-arqueológico rigoroso e as coordenadas GPS reais (latitude e longitude decimais precisas no globo) desse local bíblico.
-Retorne ESTRITAMENTE um JSON válido:
+    const prompt = `Geógrafo bíblico e arqueólogo. Localize "${q}" com coordenadas GPS decimais reais.
+Retorne ESTRITAMENTE JSON válido e objetivo:
 {
-  "name": "Nome oficial bíblico em português",
-  "original": "Nome original em Hebraico/Aramaico/Grego com transliteração",
-  "etymology": "Etimologia ou significado do nome",
+  "name": "Nome bíblico em português",
+  "original": "Nome original (Heb/Ara/Gre) com transliteração",
+  "etymology": "Significado do nome",
   "lat": 33.5138,
   "lng": 36.2765,
-  "altitude": "Altitude aproximada e relevo (ex: +680 m • Oásis no sopé do Antilíbano)",
+  "altitude": "Altitude e relevo",
   "region": "Região bíblica e país atual",
-  "period": "Período bíblico principal (AT / NT)",
-  "summary": "Importância bíblica e principais acontecimentos neste local (2 a 3 frases)",
-  "geography": "Geografia, clima, rotas antigas e topografia real que iluminam o texto bíblico",
-  "archaeology": "Evidências arqueológicas confirmadas e sítios preservados",
-  "verses": ["Ref 1", "Ref 2", "Ref 3", "Ref 4"],
+  "period": "Período bíblico",
+  "summary": "Importância bíblica (2 frases)",
+  "geography": "Topografia e relevo real (2 frases)",
+  "archaeology": "Achados arqueológicos confirmados (1-2 frases)",
+  "verses": ["Ref 1", "Ref 2", "Ref 3"],
   "relatedMapId": "jesus | jerusalem | paulo | crescente | exodo | reinos"
 }`;
 
     try {
-      const res = await host.callGeminiJson(prompt);
+      const res = await host.callGeminiJson(prompt, { fast: true, timeoutMs: 9500, maxOutputTokens: 900 });
       if (res && res.success && res.data && res.data.name) {
         const d = res.data;
         const latNum = Number(d.lat);
@@ -1903,6 +2102,7 @@ Retorne ESTRITAMENTE um JSON válido:
         host.addCustomAtlasPlace?.(place);
         studyState.atlasCustomPlaceId = place.id;
         studyState.atlasViewMode = 'satellite';
+        studyState.atlasRealZoom = 12;
         studyState.atlasQuery = '';
         host.showToast(`🗺️ "${place.name}" localizado no GPS real e salvo no seu Atlas (+10 XP)!`, 'success');
       } else {
@@ -1920,49 +2120,62 @@ Retorne ESTRITAMENTE um JSON válido:
     const esc = host.esc;
     const customPlaces = host.getCustomAtlas ? host.getCustomAtlas() : [];
     const customPlace = studyState.atlasCustomPlaceId
-      ? customPlaces.find((p) => p.id === studyState.atlasCustomPlaceId)
+      ? (customPlaces.find((p) => p.id === studyState.atlasCustomPlaceId) || BIBLICAL_GAZETTEER.find((p) => p.id === studyState.atlasCustomPlaceId))
       : null;
 
     const map = ATLAS_MAPS.find((m) => m.id === (customPlace?.relatedMapId || studyState.atlasMapId)) || ATLAS_MAPS[0];
     let pin = customPlace || map.pins.find((p) => p.id === studyState.atlasPinId) || map.pins.find((p) => p.id === map.defaultPin) || map.pins[0];
     if (!customPlace) studyState.atlasPinId = pin.id;
 
-    // Resultados instantâneos conforme usuário digita
+    // Resultados instantâneos com busca fuzzy por tokens (0ms)
     const q = (studyState.atlasQuery || '').trim();
     const normQ = host.normalizeForRag(q);
     const searchMatches = normQ
-      ? getAllAtlasIndex(host).filter((entry) => {
-          const p = entry.pin;
-          const hay = host.normalizeForRag(`${p.name} ${p.original} ${p.region} ${p.summary} ${p.etymology} ${(p.verses || []).join(' ')}`);
-          return hay.includes(normQ);
-        }).slice(0, 8)
+      ? getAllAtlasIndex(host)
+          .map((entry) => ({ entry, score: scoreAtlasEntryMatch(entry, normQ, host) }))
+          .filter((x) => x.score > 0)
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 8)
+          .map((x) => x.entry)
       : [];
 
     const zoomPct = Math.round(studyState.atlasZoom * 100);
     const satLat = Number(pin.lat) || map.centerLat;
     const satLng = Number(pin.lng) || map.centerLng;
-    const delta = customPlace ? 0.35 : studyState.atlasMapId === 'jerusalem' ? 0.025 : studyState.atlasMapId === 'paulo' ? 4.5 : 0.65;
-    const osmUrl = `https://www.openstreetmap.org/export/embed.html?bbox=${(satLng - delta).toFixed(4)}%2C${(satLat - delta * 0.65).toFixed(4)}%2C${(satLng + delta).toFixed(4)}%2C${(satLat + delta * 0.65).toFixed(4)}&layer=cyclemap&marker=${satLat.toFixed(4)}%2C${satLng.toFixed(4)}`;
+    const defaultRealZoom = studyState.atlasMapId === 'jerusalem' && !customPlace ? 15 : studyState.atlasMapId === 'paulo' && !customPlace ? 10 : 12;
+    const activeRealZoom = studyState.atlasRealZoom || defaultRealZoom;
+    const activeLayer = studyState.atlasMapLayer || 'terrain';
+    const googleEmbedUrl = buildGoogleMapsEmbedUrl(satLat, satLng, activeRealZoom, activeLayer);
+    const streetViewUrl = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${satLat.toFixed(5)},${satLng.toFixed(5)}`;
+
+    const MAP_LAYERS = [
+      { id: 'satellite', icon: '🛰️', label: 'Satélite' },
+      { id: 'hybrid', icon: '🗺️', label: 'Híbrido' },
+      { id: 'terrain', icon: '⛰️', label: 'Relevo' },
+      { id: 'roadmap', icon: '🧭', label: 'Padrão' },
+      { id: 'traffic', icon: '🚦', label: 'Trânsito' },
+      { id: 'transit', icon: '🚌', label: 'Transporte' },
+    ];
 
     container.innerHTML = `
       <div class="card study-hero-card">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
-          <div style="min-width:0;flex:1;">
-            <div class="study-kicker">🗺️ GEOGRAFIA BÍBLICA & ARQUEOLOGIA • ALTA RESOLUÇÃO VETORIAL + GPS REAL</div>
-            <h2 style="margin:4px 0 4px;font-size:19px;font-weight:900;">${customPlace ? `📍 ${esc(customPlace.name)} (Pesquisa GPS)` : esc(map.title)}</h2>
-            <p style="margin:0;font-size:13px;color:var(--text-muted);">
+        <div class="study-hero-header">
+          <div class="study-hero-text">
+            <div class="study-kicker">🗺️ GEOGRAFIA BÍBLICA & ARQUEOLOGIA • ALTA RESOLUÇÃO VETORIAL + GOOGLE MAPS REAL</div>
+            <h2 style="margin:4px 0 4px;font-size:19px;font-weight:900;">${customPlace ? `📍 ${esc(customPlace.name)} (GPS Real)` : esc(map.title)}</h2>
+            <p style="margin:0;font-size:13px;color:var(--text-muted);line-height:1.45;">
               ${customPlace ? `${esc(customPlace.region)} • <strong>${esc(customPlace.period || 'Período Bíblico')}</strong>` : `${esc(map.subtitle)} • <strong>${esc(map.period)}</strong>`}
             </p>
           </div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <div class="study-hero-actions">
             <button class="btn btn-xs ${studyState.atlasViewMode === 'vector' ? 'btn-gold' : 'btn-outline'}" id="atlas-mode-vec">🗺️ Mapa Bíblico HD</button>
-            <button class="btn btn-xs ${studyState.atlasViewMode === 'satellite' ? 'btn-primary' : 'btn-outline'}" id="atlas-mode-sat">🛰️ Relevo / GPS Real</button>
+            <button class="btn btn-xs ${studyState.atlasViewMode === 'satellite' ? 'btn-primary' : 'btn-outline'}" id="atlas-mode-sat">🛰️ Mapa Real / Camadas</button>
           </div>
         </div>
 
         <!-- Barra de Pesquisa Geográfica Livre no Atlas HD -->
         <div class="lex-search-row" style="margin-top:12px;">
-          <input id="atlas-search-inp" class="input-field" placeholder="Pesquisar qualquer cidade, monte, rio ou local bíblico (ex: Damasco, Jericó, Tarso, Monte Tabor, Laodiceia)..." value="${esc(studyState.atlasQuery)}">
+          <input id="atlas-search-inp" class="input-field" placeholder="Pesquisar cidade, monte, rio ou local bíblico (ex: Monte Horebe, Damasco, Tarso, Emaús, Laodiceia)..." value="${esc(studyState.atlasQuery)}">
           <button class="btn btn-sm btn-purple" id="atlas-search-go-btn" ${studyState.atlasSearching ? 'disabled' : ''}>
             ${studyState.atlasSearching ? '⏳ Localizando no GPS...' : '🔍 Pesquisar Local'}
           </button>
@@ -1972,7 +2185,7 @@ Retorne ESTRITAMENTE um JSON válido:
           <div class="atlas-search-results">
             ${searchMatches.length > 0 ? `
               <div style="font-size:11.5px;font-weight:800;color:var(--text-muted);margin-bottom:6px;">
-                Locais encontrados na sua base (${searchMatches.length}):
+                ⚡ Encontrados instantaneamente (${searchMatches.length}):
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
                 ${searchMatches.map((m) => `
@@ -1984,7 +2197,7 @@ Retorne ESTRITAMENTE um JSON válido:
             ` : ''}
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
               <span style="font-size:12px;color:var(--text-muted);">
-                ${searchMatches.length === 0 ? `"${esc(q)}" ainda não está nos pinos offline.` : `Quer coordenadas GPS e dossiê exclusivo para "${esc(q)}"?`}
+                ${searchMatches.length === 0 ? `"${esc(q)}" não está na base offline de 70+ locais.` : `Quer pesquisar via IA um dossiê personalizado para "${esc(q)}"?`}
               </span>
               <button class="btn btn-xs btn-gold" id="atlas-search-ai-force" ${studyState.atlasSearching ? 'disabled' : ''}>
                 ✨ Localizar "${esc(q)}" no GPS + Dossiê IA
@@ -2016,7 +2229,7 @@ Retorne ESTRITAMENTE um JSON válido:
         <div class="card atlas-stage-card">
           <div class="atlas-toolbar">
             <span style="font-size:12px;font-weight:700;color:var(--text-muted);">
-              ${studyState.atlasViewMode === 'vector' ? 'Toque nos marcadores dourados no mapa para abrir o dossiê' : `Coordenadas reais de ${esc(pin.name)}: ${satLat.toFixed(4)}°N, ${satLng.toFixed(4)}°E`}
+              ${studyState.atlasViewMode === 'vector' ? 'Toque nos pinos no mapa para abrir o dossiê geográfico' : `GPS de ${esc(pin.name)}: ${satLat.toFixed(4)}°N, ${satLng.toFixed(4)}°E`}
             </span>
             ${studyState.atlasViewMode === 'vector' ? `
               <div style="display:flex;align-items:center;gap:5px;">
@@ -2026,18 +2239,26 @@ Retorne ESTRITAMENTE um JSON válido:
                 <button class="btn btn-xs btn-outline" id="atlas-zoom-reset" title="Resetar zoom">↺</button>
               </div>
             ` : `
-              <a class="btn btn-xs btn-outline" href="https://www.google.com/maps/@${satLat},${satLng},13z/data=!3m1!1e3" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">
-                🌍 Abrir Satélite Google
-              </a>
+              <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                <button class="btn btn-xs btn-outline" id="atlas-real-zout" title="Afastar mapa">−</button>
+                <span style="font-size:11.5px;font-weight:800;">Z${activeRealZoom}</span>
+                <button class="btn btn-xs btn-outline" id="atlas-real-zin" title="Aproximar mapa">＋</button>
+                <a class="btn btn-xs btn-outline" href="${streetViewUrl}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;" title="Abrir Street View 360° real no Google">
+                  🚶 Street View
+                </a>
+                <a class="btn btn-xs btn-outline" href="https://www.google.com/maps/@${satLat},${satLng},${activeRealZoom}z/data=!3m1!1e3" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">
+                  🌍 Abrir Satélite Google
+                </a>
+              </div>
             `}
           </div>
 
           ${map.hasRoutes && studyState.atlasViewMode === 'vector' ? `
             <div class="atlas-route-toggles">
-              <button class="chip ${studyState.pauloRoutes.r1 ? 'active' : ''}" data-paulo-toggle="r1" style="border-color:#34d399;">🟢 1ª Viagem (At 13–14)</button>
-              <button class="chip ${studyState.pauloRoutes.r2 ? 'active' : ''}" data-paulo-toggle="r2" style="border-color:#60a5fa;">🔵 2ª Viagem (At 15–18)</button>
-              <button class="chip ${studyState.pauloRoutes.r3 ? 'active' : ''}" data-paulo-toggle="r3" style="border-color:#fbbf24;">🟡 3ª Viagem (At 18–21)</button>
-              <button class="chip ${studyState.pauloRoutes.r4 ? 'active' : ''}" data-paulo-toggle="r4" style="border-color:#f87171;">🔴 Viagem a Roma (At 27–28)</button>
+              <button class="chip ${studyState.pauloRoutes.r1 ? 'active' : ''}" data-paulo-toggle="r1" style="border-color:#059669;">🟢 1ª Viagem (At 13–14)</button>
+              <button class="chip ${studyState.pauloRoutes.r2 ? 'active' : ''}" data-paulo-toggle="r2" style="border-color:#2563eb;">🔵 2ª Viagem (At 15–18)</button>
+              <button class="chip ${studyState.pauloRoutes.r3 ? 'active' : ''}" data-paulo-toggle="r3" style="border-color:#d97706;">🟡 3ª Viagem (At 18–21)</button>
+              <button class="chip ${studyState.pauloRoutes.r4 ? 'active' : ''}" data-paulo-toggle="r4" style="border-color:#dc2626;">🔴 Viagem a Roma (At 27–28)</button>
             </div>
           ` : ''}
 
@@ -2045,23 +2266,37 @@ Retorne ESTRITAMENTE um JSON válido:
             <div class="atlas-svg-viewport" id="atlas-svg-viewport">
               <div class="atlas-svg-inner" style="transform:scale(${studyState.atlasZoom});transform-origin:center center;">
                 <svg class="atlas-svg" viewBox="${map.viewBox}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${esc(map.title)}">
+                  <defs>
+                    <filter id="pinShadow" x="-30%" y="-30%" width="160%" height="160%">
+                      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.35"/>
+                    </filter>
+                  </defs>
                   ${map.svgBg}
-                  <!-- Rosa dos Ventos Elegante -->
-                  <g transform="translate(748, 48)" opacity="0.82">
-                    <circle cx="0" cy="0" r="20" fill="rgba(15,23,42,0.72)" stroke="#fbbf24" stroke-width="1.2"/>
-                    <polygon points="0,-14 4,-2 0,-5 -4,-2" fill="#fbbf24"/>
-                    <polygon points="0,14 4,2 0,5 -4,2" fill="#94a3b8"/>
-                    <text x="0" y="-23" fill="#fde68a" font-size="9.5" font-weight="900" text-anchor="middle">N</text>
+                  <!-- Rosa dos Ventos Cartográfica -->
+                  <g transform="translate(748, 48)">
+                    <circle cx="0" cy="0" r="20" fill="rgba(255,255,255,0.9)" stroke="#94a3b8" stroke-width="1.2"/>
+                    <polygon points="0,-14 4,-2 0,-5 -4,-2" fill="#dc2626"/>
+                    <polygon points="0,14 4,2 0,5 -4,2" fill="#64748b"/>
+                    <text x="0" y="-23" fill="#1e293b" font-size="10" font-weight="900" text-anchor="middle">N</text>
                   </g>
-                  <!-- Pins Interativos das Localidades Bíblicas -->
+                  <!-- Pinos Estilo Google Maps com Rótulo Dinâmico (zero cortes!) -->
                   ${map.pins.map((p) => {
                     const active = !customPlace && p.id === pin.id;
+                    const shortLabel = p.name.split(' (')[0];
+                    const lblW = Math.max(76, Math.min(156, shortLabel.length * 6.4 + 18));
+                    const lblX = Math.max(8, Math.min(800 - lblW - 8, p.x - lblW / 2));
+                    const lblY = p.y - 42;
                     return `
                       <g class="atlas-pin ${active ? 'active' : ''}" data-atlas-pin="${esc(p.id)}" style="cursor:pointer;">
-                        ${active ? `<circle cx="${p.x}" cy="${p.y}" r="18" fill="rgba(245,158,11,0.32)" stroke="#fbbf24" stroke-width="1.5"/>` : ''}
-                        <circle cx="${p.x}" cy="${p.y}" r="${active ? 8.5 : 6.5}" fill="${active ? '#f59e0b' : '#ffffff'}" stroke="#0f172a" stroke-width="2.2"/>
-                        <rect x="${p.x - 42}" y="${p.y - 29}" width="84" height="17" rx="5" fill="rgba(15,23,42,0.88)" stroke="${active ? '#fbbf24' : 'rgba(255,255,255,0.25)'}" stroke-width="1"/>
-                        <text x="${p.x}" y="${p.y - 17}" fill="${active ? '#fde68a' : '#f8fafc'}" font-size="10.2" font-weight="800" text-anchor="middle">${esc(p.name.split(' (')[0].slice(0, 14))}</text>
+                        ${active ? `<circle cx="${p.x}" cy="${p.y}" r="16" fill="rgba(220,38,38,0.22)" stroke="#dc2626" stroke-width="1.4"/>` : ''}
+                        <!-- Pino Gota estilo Google Maps -->
+                        <g transform="translate(${p.x}, ${p.y})" filter="url(#pinShadow)">
+                          <path d="M0,0 C-5,-8 -10,-13 -10,-19 A10,10 0 1,1 10,-19 C10,-13 5,-8 0,0 Z" fill="${active ? '#ea4335' : '#2563eb'}" stroke="#ffffff" stroke-width="1.8"/>
+                          <circle cx="0" cy="-19" r="3.6" fill="#ffffff"/>
+                        </g>
+                        <!-- Rótulo de Alto Contraste -->
+                        <rect x="${lblX}" y="${lblY}" width="${lblW}" height="18" rx="6" fill="${active ? '#0f172a' : 'rgba(255,255,255,0.94)'}" stroke="${active ? '#f59e0b' : '#94a3b8'}" stroke-width="1.2"/>
+                        <text x="${lblX + lblW / 2}" y="${lblY + 12.5}" fill="${active ? '#fef3c7' : '#0f172a'}" font-size="10" font-weight="800" text-anchor="middle">${esc(shortLabel)}</text>
                       </g>
                     `;
                   }).join('')}
@@ -2069,9 +2304,19 @@ Retorne ESTRITAMENTE um JSON válido:
               </div>
             </div>
           ` : `
+            <!-- Seletor de Camadas Estilo Google Maps (Satélite, Híbrido, Relevo, Padrão, Trânsito, Transporte) -->
+            <div class="atlas-layers-bar" role="tablist" aria-label="Camadas do Mapa Real">
+              ${MAP_LAYERS.map((ly) => `
+                <button class="atlas-layer-pill ${activeLayer === ly.id ? 'active' : ''}" data-atlas-layer="${ly.id}" role="tab">
+                  <span class="atlas-layer-ico">${ly.icon}</span>
+                  <span>${ly.label}</span>
+                </button>
+              `).join('')}
+            </div>
+
             <div class="atlas-sat-wrap">
               ${navigator.onLine ? `
-                <iframe class="atlas-sat-iframe" src="${osmUrl}" loading="lazy" title="Mapa Topográfico Real de ${esc(pin.name)}"></iframe>
+                <iframe class="atlas-sat-iframe" src="${googleEmbedUrl}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen title="Mapa Google (${activeLayer}) de ${esc(pin.name)}"></iframe>
               ` : `
                 <div style="padding:40px 16px;text-align:center;color:var(--text-muted);">
                   📡 Sem internet no momento. Alterne para <strong>🗺️ Mapa Bíblico HD</strong> acima para visualização 100% offline.
@@ -2092,7 +2337,7 @@ Retorne ESTRITAMENTE um JSON válido:
         <aside class="card atlas-dossier-card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
             <div class="study-kicker">📍 DOSSIÊ GEOGRÁFICO & ARQUEOLÓGICO</div>
-            ${customPlace ? `<button class="btn btn-xs btn-outline" id="atlas-del-custom-btn" style="color:var(--danger);" title="Remover local salvo">🗑️</button>` : ''}
+            ${customPlace && customPlace.isCustom ? `<button class="btn btn-xs btn-outline" id="atlas-del-custom-btn" style="color:var(--danger);" title="Remover local salvo">🗑️</button>` : ''}
           </div>
           <h3 style="margin:4px 0 4px;font-size:20px;font-weight:900;color:var(--gold);">${esc(pin.name)}</h3>
           <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:4px;">${esc(pin.original)}</div>
@@ -2172,93 +2417,37 @@ Retorne ESTRITAMENTE um JSON válido:
 
     const atlasForceAiBtn = container.querySelector('#atlas-search-ai-force');
     if (atlasForceAiBtn) {
-      atlasForceAiBtn.onclick = async () => {
-        // Força busca IA direta mesmo se houver match parcial
-        const qVal = (studyState.atlasQuery || '').trim();
-        if (!qVal) return;
-        const apiKey = host.getGeminiKey();
-        if (!apiKey || !navigator.onLine) {
-          host.showToast('Configure sua chave Gemini Pro online para localizar novos locais no GPS.', 'warning');
-          return;
-        }
-        // Usa sufixo temporário para forçar busca IA caso haja match parcial
-        const prevQ = studyState.atlasQuery;
-        studyState.atlasSearching = true;
-        renderAtlasView(container, host);
-        const prompt = `Você é um Doutor em Geografia Bíblica, Cartografia Histórica e Arqueologia.
-Localize geograficamente o local bíblico exato: "${qVal}".
-Retorne ESTRITAMENTE um JSON válido com coordenadas GPS reais (lat, lng):
-{
-  "name": "Nome oficial bíblico em português",
-  "original": "Nome original em Hebraico/Aramaico/Grego com transliteração",
-  "etymology": "Etimologia ou significado do nome",
-  "lat": 31.7767,
-  "lng": 35.2345,
-  "altitude": "Altitude aproximada e relevo",
-  "region": "Região bíblica e país atual",
-  "period": "Período bíblico principal",
-  "summary": "Importância bíblica e principais acontecimentos neste local",
-  "geography": "Geografia, clima, rotas antigas e topografia real",
-  "archaeology": "Evidências arqueológicas confirmadas",
-  "verses": ["Ref 1", "Ref 2", "Ref 3"],
-  "relatedMapId": "jesus | jerusalem | paulo | crescente | exodo | reinos"
-}`;
-        try {
-          const res = await host.callGeminiJson(prompt);
-          if (res?.success && res?.data?.name) {
-            const d = res.data;
-            const place = {
-              id: `custom-place-${Date.now()}`,
-              name: String(d.name),
-              original: String(d.original || d.name),
-              etymology: String(d.etymology || 'Localidade Bíblica'),
-              lat: Number.isFinite(Number(d.lat)) ? Number(d.lat) : 31.7767,
-              lng: Number.isFinite(Number(d.lng)) ? Number(d.lng) : 35.2345,
-              altitude: String(d.altitude || 'Região Bíblica'),
-              region: String(d.region || 'Terras Bíblicas'),
-              period: String(d.period || 'Período Bíblico'),
-              summary: String(d.summary || ''),
-              geography: String(d.geography || ''),
-              archaeology: String(d.archaeology || ''),
-              verses: Array.isArray(d.verses) ? d.verses.slice(0, 6) : [],
-              relatedMapId: ['jesus', 'jerusalem', 'paulo', 'crescente', 'exodo', 'reinos'].includes(d.relatedMapId) ? d.relatedMapId : 'jesus',
-              isCustom: true,
-              createdAt: new Date().toISOString(),
-            };
-            host.addCustomAtlasPlace?.(place);
-            studyState.atlasCustomPlaceId = place.id;
-            studyState.atlasViewMode = 'satellite';
-            studyState.atlasQuery = '';
-            host.showToast(`🗺️ "${place.name}" localizado no GPS real e salvo (+10 XP)!`, 'success');
-          } else {
-            studyState.atlasQuery = prevQ;
-            host.showToast(`Não foi possível localizar "${qVal}".`, 'warning');
-          }
-        } catch (e) {
-          studyState.atlasQuery = prevQ;
-          host.showToast(`Erro na busca geográfica: ${e.message}`, 'error');
-        } finally {
-          studyState.atlasSearching = false;
-          renderAtlasView(container, host);
-        }
-      };
+      atlasForceAiBtn.onclick = () => searchAtlasPlaceWithAi(studyState.atlasQuery, container, host, { forceAi: true });
     }
 
     container.querySelectorAll('[data-atlas-pick-match]').forEach((b) => {
       b.onclick = () => {
         const [type, mId, pId] = b.dataset.atlasPickMatch.split('|');
-        if (type === 'custom') {
-          studyState.atlasCustomPlaceId = pId;
-          studyState.atlasViewMode = 'satellite';
-        } else {
+        if (type === 'builtin') {
           studyState.atlasCustomPlaceId = null;
           studyState.atlasMapId = mId;
           studyState.atlasPinId = pId;
+        } else {
+          studyState.atlasCustomPlaceId = pId;
+          studyState.atlasViewMode = 'satellite';
+          studyState.atlasRealZoom = 12;
         }
         studyState.atlasQuery = '';
         renderAtlasView(container, host);
       };
     });
+
+    container.querySelectorAll('[data-atlas-layer]').forEach((b) => {
+      b.onclick = () => {
+        studyState.atlasMapLayer = b.dataset.atlasLayer;
+        renderAtlasView(container, host);
+      };
+    });
+
+    const rzIn = container.querySelector('#atlas-real-zin');
+    const rzOut = container.querySelector('#atlas-real-zout');
+    if (rzIn) rzIn.onclick = () => { studyState.atlasRealZoom = Math.min(18, activeRealZoom + 1); renderAtlasView(container, host); };
+    if (rzOut) rzOut.onclick = () => { studyState.atlasRealZoom = Math.max(5, activeRealZoom - 1); renderAtlasView(container, host); };
 
     container.querySelectorAll('[data-atlas-custom-id]').forEach((b) => {
       b.onclick = () => {

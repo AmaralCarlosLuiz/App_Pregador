@@ -659,6 +659,7 @@
     voiceRate: 1.0,
     voiceId: '',
     useNeuralAudio: true, // Voz Neural Gemini HD com timbre humano real
+    audioEngineMode: 'hd', // 'hd' (Gemini Neural + Chunking + Cache IDB) | 'instant' (<0.1s Voz Natural do Sistema)
     geminiKey: '',
     geminiModel: 'gemini-3.5-flash-lite',
     geminiDiscoveredModels: {},
@@ -1440,9 +1441,108 @@
   }
 
   // =========================================================================
-  // MOTOR DE ÁUDIO BÍBLICO DUPLO: NEURAL GEMINI HD (ESTÚDIO) + FALLBACK NATIVO
+  // MOTOR DE ÁUDIO BÍBLICO BAIXA LATÊNCIA: CACHE IDB + CHUNKING + CIRCUIT BREAKER
   // =========================================================================
   const _neuralAudioCache = new Map();
+  const _neuralAudioInFlight = new Map();
+  let _neuralTtsCooldownUntil = 0; // Circuit breaker automático em caso de 429 (quota)
+  let _audioIdbPromise = null;
+
+  function openAudioCacheDb() {
+    if (!('indexedDB' in window)) return Promise.resolve(null);
+    if (_audioIdbPromise) return _audioIdbPromise;
+    _audioIdbPromise = new Promise((resolve) => {
+      try {
+        const req = indexedDB.open('pp_audio_cache_v1', 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains('clips')) {
+            const store = db.createObjectStore('clips', { keyPath: 'key' });
+            store.createIndex('ts', 'ts', { unique: false });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch (_) {
+        resolve(null);
+      }
+    });
+    return _audioIdbPromise;
+  }
+
+  async function idbAudioGet(cacheKey) {
+    try {
+      const db = await openAudioCacheDb();
+      if (!db) return null;
+      return await new Promise((resolve) => {
+        const tx = db.transaction('clips', 'readonly');
+        const req = tx.objectStore('clips').get(cacheKey);
+        req.onsuccess = () => resolve(req.result?.blob || null);
+        req.onerror = () => resolve(null);
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function idbAudioPut(cacheKey, blob) {
+    try {
+      const db = await openAudioCacheDb();
+      if (!db || !blob) return;
+      const tx = db.transaction('clips', 'readwrite');
+      const store = tx.objectStore('clips');
+      store.put({ key: cacheKey, blob, ts: Date.now() });
+      // Política LRU: mantém os 180 áudios mais recentes
+      const countReq = store.count();
+      countReq.onsuccess = () => {
+        if (countReq.result > 180) {
+          const idx = store.index('ts');
+          let toDelete = countReq.result - 160;
+          idx.openCursor().onsuccess = (ev) => {
+            const cur = ev.target.result;
+            if (cur && toDelete > 0) {
+              cur.delete();
+              toDelete--;
+              cur.continue();
+            }
+          };
+        }
+      };
+    } catch (_) {}
+  }
+
+  function splitTextIntoAudioChunks(text, mode = 'narration') {
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return [];
+    if (mode === 'original' || clean.length <= 165) return [clean];
+
+    // Divide em frases naturais (. ! ? ;) garantindo 1º bloco curto (~130 chars) para latência mínima
+    const rawSentences = clean
+      .split(/(?<=[.!?;])\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const chunks = [];
+    let current = '';
+    for (const s of rawSentences) {
+      const limit = chunks.length === 0 ? 150 : 270;
+      if (current && (current.length + s.length + 1) > limit) {
+        chunks.push(current.trim());
+        current = s;
+      } else {
+        current = current ? `${current} ${s}` : s;
+      }
+      // Se uma única frase for gigante (> 320 chars), quebra na vírgula
+      while (current.length > 320) {
+        const cutIdx = current.lastIndexOf(',', 260);
+        const splitAt = cutIdx > 90 ? cutIdx + 1 : 260;
+        chunks.push(current.slice(0, splitAt).trim());
+        current = current.slice(splitAt).trim();
+      }
+    }
+    if (current.trim()) chunks.push(current.trim());
+    return chunks.slice(0, 12);
+  }
 
   function pcmToWavBlob(pcmData, sampleRate = 24000) {
     const pcmBytes = typeof pcmData === 'string'
@@ -1481,30 +1581,45 @@
     const mode = options.mode || 'bible';
     const langLabel = options.langLabel || '';
     const cacheKey = `${mode}|${langLabel}|${preferMale ? 'm' : 'f'}|${text}`;
+
+    // 1. Cache L1 (RAM — 0ms)
     if (_neuralAudioCache.has(cacheKey)) {
-      return _neuralAudioCache.get(cacheKey);
+      return { url: _neuralAudioCache.get(cacheKey), fromCache: true };
+    }
+
+    // 2. Cache L2 (IndexedDB persistente — < 5ms, funciona 100% offline!)
+    const cachedBlob = await idbAudioGet(cacheKey);
+    if (cachedBlob) {
+      const url = URL.createObjectURL(cachedBlob);
+      _neuralAudioCache.set(cacheKey, url);
+      return { url, fromCache: true };
+    }
+
+    // 3. Circuit Breaker: se bateu 429 recentemente, não trava esperando timeout
+    if (Date.now() < _neuralTtsCooldownUntil) {
+      return null;
+    }
+
+    // 4. Deduplicação de requisições simultâneas (ex: prefetch + clique)
+    if (_neuralAudioInFlight.has(cacheKey)) {
+      return _neuralAudioInFlight.get(cacheKey);
     }
 
     const voiceName = preferMale ? 'Charon' : 'Aoede';
+    // Prompt ultra-enxuto (reduz latência de inferência no modelo preview-tts)
     let direction = '';
     if (mode === 'original') {
-      direction = preferMale
-        ? `Você é um professor doutor em linguística bíblica (${langLabel || 'Hebraico, Aramaico e Grego Koiné'}). Pronuncie com absoluta clareza fonética, voz masculina pausada e didática, o termo bíblico original abaixo e sua tradução breve, sem comentários extras:\n\n`
-        : `Você é uma professora especialista em linguística bíblica (${langLabel || 'Hebraico, Aramaico e Grego Koiné'}). Pronuncie com absoluta clareza fonética, voz feminina clara, pausada e didática, o termo bíblico original abaixo e sua tradução breve, sem comentários extras:\n\n`;
+      direction = `Pronuncie claramente (${langLabel || 'original bíblico'} + pt-BR), sem comentários: `;
     } else if (mode === 'narration') {
-      direction = preferMale
-        ? 'Narre em Português do Brasil culto, com voz masculina calorosa, firme e clara de mentor teológico em audioguia de estúdio. Leia apenas o conteúdo abaixo sem introduções extras:\n\n'
-        : 'Narre em Português do Brasil culto, com voz feminina doce, nítida e acolhedora de narradora documental em estúdio. Leia apenas o conteúdo abaixo sem introduções extras:\n\n';
+      direction = 'Leia em pt-BR culto, voz natural de estúdio, sem comentários: ';
     } else {
-      direction = preferMale
-        ? 'Leia em voz alta em Português do Brasil com dicção bíblica solene, voz masculina grave, calorosa e calma de pastor, ritmo devocional sereno. Leia apenas o texto bíblico sem comentários:\n\n'
-        : 'Leia em voz alta em Português do Brasil com dicção bíblica suave, voz feminina doce, clara e acolhedora de narradora, ritmo devocional sereno. Leia apenas o texto bíblico sem comentários:\n\n';
+      direction = 'Leia em pt-BR solene e claro, sem comentários: ';
     }
 
-    const ttsModels = ['gemini-2.5-flash-preview-tts', 'gemini-2.5-pro-preview-tts'];
-    const timeoutMs = mode === 'narration' ? 24000 : 14000;
+    const timeoutMs = mode === 'original' ? 7500 : 10500;
+    const model = 'gemini-2.5-flash-preview-tts';
 
-    for (const model of ttsModels) {
+    const reqPromise = (async () => {
       try {
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
         const res = await fetchGeminiWithRetry(
@@ -1530,6 +1645,12 @@
           timeoutMs
         );
 
+        if (res.status === 429) {
+          _neuralTtsCooldownUntil = Date.now() + 60000;
+          console.warn('[Gemini Neural TTS] Cota 429 atingida; alternando para voz instantânea por 60s.');
+          return null;
+        }
+
         if (res.ok) {
           const data = await res.json();
           const parts = data?.candidates?.[0]?.content?.parts || [];
@@ -1547,25 +1668,52 @@
             const blob = pcmToWavBlob(inline.data, rate);
             const audioUrl = URL.createObjectURL(blob);
             _neuralAudioCache.set(cacheKey, audioUrl);
-            return audioUrl;
+            idbAudioPut(cacheKey, blob); // Grava em segundo plano no IndexedDB
+            return { url: audioUrl, fromCache: false };
           }
         }
       } catch (err) {
-        console.warn(`[Gemini Neural TTS] Falha no modelo ${model}:`, err);
+        console.warn(`[Gemini Neural TTS] Timeout/falha em ${model}:`, err?.message || err);
+      } finally {
+        _neuralAudioInFlight.delete(cacheKey);
       }
-    }
-    return null;
+      return null;
+    })();
+
+    _neuralAudioInFlight.set(cacheKey, reqPromise);
+    return reqPromise;
+  }
+
+  // Wrapper compatível que retorna string URL para chamadas legadas (Bíblia / Amostra)
+  async function fetchGeminiNeuralAudioUrl(text, preferMale, apiKey, options = {}) {
+    const r = await fetchGeminiNeuralAudio(text, preferMale, apiKey, options);
+    return r ? r.url : null;
+  }
+
+  function prefetchStudyPronunciation(rawText, { mode = 'original', langLabel = '' } = {}) {
+    if (state.settings.audioEngineMode === 'instant') return;
+    if (state.settings.useNeuralAudio === false) return;
+    const apiKey = state.settings.geminiKey?.trim();
+    if (!apiKey || !navigator.onLine || Date.now() < _neuralTtsCooldownUntil) return;
+    const cleanText = String(rawText || '').replace(/[#*`>|_]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 220);
+    if (!cleanText) return;
+    const preferMale = state.settings.voiceGender !== 'female';
+    fetchGeminiNeuralAudio(cleanText, preferMale, apiKey, { mode, langLabel }).catch(() => {});
   }
 
   let _activeStudyAudioKey = null;
   let _activeStudyBtn = null;
   let _activeStudyBtnOrigText = '';
+  let _studyAudioRunToken = 0;
   const _studyAudioState = {
     status: 'idle', // 'idle' | 'loading' | 'playing' | 'paused'
     engine: 'neural', // 'neural' | 'browser'
+    fromCache: false,
     title: '',
     mode: 'narration',
     cleanText: '',
+    chunks: [],
+    chunkIndex: 0,
     langLabel: '',
     key: '',
     utterance: null,
@@ -1575,7 +1723,13 @@
   function notifyStudyAudioListeners() {
     renderStudyAudioDock();
     try {
-      window.dispatchEvent(new CustomEvent('pregador:study-audio-change', { detail: { ..._studyAudioState, rate: Number(state.settings.voiceRate || 1.0) } }));
+      window.dispatchEvent(new CustomEvent('pregador:study-audio-change', {
+        detail: {
+          ..._studyAudioState,
+          rate: Number(state.settings.voiceRate || 1.0),
+          audioEngineMode: state.settings.audioEngineMode || 'hd',
+        },
+      }));
     } catch (_) {}
   }
 
@@ -1596,13 +1750,17 @@
     const rate = Number(state.settings.voiceRate || 1.0);
     const isLoading = _studyAudioState.status === 'loading';
     const isPaused = _studyAudioState.status === 'paused';
+    const isInstant = state.settings.audioEngineMode === 'instant';
+    const chunkInfo = _studyAudioState.chunks.length > 1
+      ? ` • Parte ${_studyAudioState.chunkIndex + 1}/${_studyAudioState.chunks.length}`
+      : '';
     const statusBadge = isLoading
-      ? '⏳ Gerando Voz HD...'
+      ? `⏳ Preparando áudio${chunkInfo}...`
       : isPaused
-      ? '⏸ Pausado'
+      ? `⏸ Pausado${chunkInfo}`
       : _studyAudioState.engine === 'neural'
-      ? '🎙️ Voz Humana HD'
-      : '🔊 Voz do Aparelho';
+      ? (_studyAudioState.fromCache ? `⚡ Voz HD (Cache 0ms)${chunkInfo}` : `🎙️ Voz Humana HD${chunkInfo}`)
+      : `⚡ Voz Instantânea${chunkInfo}`;
 
     const rates = [0.75, 0.85, 1.0, 1.15, 1.25, 1.5, 1.75, 2.0];
     dock.innerHTML = `
@@ -1618,18 +1776,40 @@
         <select id="sad-rate-sel" class="select-field study-audio-rate-sel" title="Velocidade da narração" aria-label="Velocidade do áudio">
           ${rates.map((r) => `<option value="${r.toFixed(2)}" ${Math.abs(rate - r) < 0.04 ? 'selected' : ''}>${r.toFixed(r === 1 || r === 1.5 || r === 2 ? 1 : 2)}x</option>`).join('')}
         </select>
+        <button class="btn btn-xs btn-outline" id="sad-engine-btn" title="Alternar entre Voz HD (Gemini Neural com Cache) e Voz Instantânea (<0.1s)">
+          ${isInstant ? '⚡ Rápida' : '✨ HD'}
+        </button>
       </div>
     `;
 
     const pauseBtn = dock.querySelector('#sad-pause-btn');
     const stopBtn = dock.querySelector('#sad-stop-btn');
     const rateSel = dock.querySelector('#sad-rate-sel');
+    const engBtn = dock.querySelector('#sad-engine-btn');
     if (pauseBtn) pauseBtn.onclick = () => pauseResumeStudyAudio();
     if (stopBtn) stopBtn.onclick = () => stopStudyAudio();
     if (rateSel) rateSel.onchange = (e) => setStudyAudioRate(Number(e.target.value));
+    if (engBtn) {
+      engBtn.onclick = () => {
+        setAudioEngineMode(isInstant ? 'hd' : 'instant');
+      };
+    }
+  }
+
+  function setAudioEngineMode(mode) {
+    state.settings.audioEngineMode = mode === 'instant' ? 'instant' : 'hd';
+    writeStore(KEYS.SETTINGS, state.settings);
+    showToast(
+      state.settings.audioEngineMode === 'instant'
+        ? '⚡ Modo Voz Instantânea ativado (< 0,1s • resposta imediata).'
+        : '✨ Modo Voz Humana HD ativado (com Chunking + Cache permanente 0ms).',
+      'info'
+    );
+    notifyStudyAudioListeners();
   }
 
   function stopStudyAudio() {
+    _studyAudioRunToken++;
     clearInterval(_studyAudioKeepAlive);
     _studyAudioKeepAlive = null;
     if (_ttsAudioEl) {
@@ -1649,9 +1829,12 @@
     _activeStudyBtn = null;
     _activeStudyBtnOrigText = '';
     _studyAudioState.status = 'idle';
+    _studyAudioState.fromCache = false;
     _studyAudioState.key = '';
     _studyAudioState.title = '';
     _studyAudioState.cleanText = '';
+    _studyAudioState.chunks = [];
+    _studyAudioState.chunkIndex = 0;
     _studyAudioState.utterance = null;
     notifyStudyAudioListeners();
   }
@@ -1674,7 +1857,6 @@
       return;
     }
 
-    // Engine nativa do navegador (speechSynthesis)
     if ('speechSynthesis' in window) {
       if (_studyAudioState.status === 'playing') {
         try { window.speechSynthesis.pause(); } catch (_) {}
@@ -1689,97 +1871,99 @@
     }
   }
 
-  function setStudyAudioRate(newRate) {
-    const rate = Math.max(0.5, Math.min(2.0, Number(newRate || 1.0)));
-    state.settings.voiceRate = rate;
-    writeStore(KEYS.SETTINGS, state.settings);
-
-    if (_studyAudioState.status === 'playing' || _studyAudioState.status === 'paused') {
-      if (_studyAudioState.engine === 'neural' && _ttsAudioEl) {
-        _ttsAudioEl.playbackRate = rate;
-      } else if (_studyAudioState.engine === 'browser' && 'speechSynthesis' in window && _studyAudioState.cleanText) {
-        // Browser speechSynthesis não altera rate em tempo real; relança suavemente na nova velocidade
-        const wasPlaying = _studyAudioState.status === 'playing';
-        try { window.speechSynthesis.cancel(); } catch (_) {}
-        const utt = new SpeechSynthesisUtterance(_studyAudioState.cleanText);
-        utt.lang = 'pt-BR';
-        utt.rate = rate;
-        utt.pitch = 1.0;
-        const picked = pickBestBrowserVoice(state.settings.voiceGender !== 'female', state.settings.voiceId);
-        if (picked?.raw) utt.voice = picked.raw;
-        const currentKey = _activeStudyAudioKey;
-        utt.onend = () => { if (_activeStudyAudioKey === currentKey) stopStudyAudio(); };
-        utt.onerror = (ev) => {
-          if (ev.error === 'canceled' || ev.error === 'interrupted') return;
-          if (_activeStudyAudioKey === currentKey) stopStudyAudio();
-        };
-        _studyAudioState.utterance = utt;
-        if (wasPlaying) window.speechSynthesis.speak(utt);
-      }
+  function playStudyBrowserChunk(chunkText, runToken, preferMale, onDone) {
+    if (!('speechSynthesis' in window)) {
+      stopStudyAudio();
+      showToast('Síntese de voz não disponível neste navegador.', 'warning');
+      return;
     }
-    notifyStudyAudioListeners();
-  }
+    const rate = Math.max(0.5, Math.min(2.0, Number(state.settings.voiceRate || 1.0)));
+    _studyAudioState.engine = 'browser';
+    _studyAudioState.fromCache = false;
+    _studyAudioState.status = 'playing';
+    if (_activeStudyBtn) _activeStudyBtn.textContent = '⏹ Parar Áudio';
 
-  function getStudyAudioState() {
-    return {
-      ..._studyAudioState,
-      rate: Number(state.settings.voiceRate || 1.0),
-      voiceGender: state.settings.voiceGender || 'male',
+    try { window.speechSynthesis.cancel(); } catch (_) {}
+    const utt = new SpeechSynthesisUtterance(chunkText);
+    utt.lang = 'pt-BR';
+    utt.rate = rate;
+    utt.pitch = 1.0;
+    const picked = pickBestBrowserVoice(preferMale, state.settings.voiceId);
+    if (picked?.raw) utt.voice = picked.raw;
+    utt.onend = () => {
+      if (runToken === _studyAudioRunToken) onDone();
     };
+    utt.onerror = (ev) => {
+      if (ev.error === 'canceled' || ev.error === 'interrupted') return;
+      if (runToken === _studyAudioRunToken) stopStudyAudio();
+    };
+    _studyAudioState.utterance = utt;
+    notifyStudyAudioListeners();
+    window.speechSynthesis.speak(utt);
+
+    clearInterval(_studyAudioKeepAlive);
+    _studyAudioKeepAlive = setInterval(() => {
+      if (runToken !== _studyAudioRunToken) return clearInterval(_studyAudioKeepAlive);
+      if (_studyAudioState.status === 'playing' && window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+        window.speechSynthesis.pause();
+        window.speechSynthesis.resume();
+      }
+    }, 9000);
   }
 
-  async function speakStudyAudio(rawText, { mode = 'narration', langLabel = '', key = '', title = '', btnEl = null } = {}) {
-    const cleanText = String(rawText || '')
-      .replace(/[#*`>|_]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, mode === 'original' ? 320 : 1800);
-
-    if (!cleanText) return;
-    const playKey = key || `${mode}:${cleanText.slice(0, 60)}`;
-
-    // Se clicar no mesmo botão que já está falando/pausado, para imediatamente
-    if (_activeStudyAudioKey === playKey) {
+  async function playStudyChunkAt(idx, runToken) {
+    if (runToken !== _studyAudioRunToken) return;
+    const chunks = _studyAudioState.chunks;
+    if (!chunks || idx >= chunks.length) {
       stopStudyAudio();
       return;
     }
 
-    stopBibleSpeech();
-    stopStudyAudio();
-
-    _activeStudyAudioKey = playKey;
-    _studyAudioState.status = 'loading';
-    _studyAudioState.key = playKey;
-    _studyAudioState.mode = mode;
-    _studyAudioState.langLabel = langLabel;
-    _studyAudioState.cleanText = cleanText;
-    _studyAudioState.title = title || (mode === 'original' ? `Pronúncia (${langLabel || 'Original'})` : cleanText.slice(0, 42) + (cleanText.length > 42 ? '…' : ''));
-
-    if (btnEl) {
-      _activeStudyBtn = btnEl;
-      _activeStudyBtnOrigText = btnEl.textContent;
-      btnEl.textContent = '⏳ Gerando Voz HD...';
-      btnEl.classList.add('is-speaking');
-    }
-    notifyStudyAudioListeners();
-
+    _studyAudioState.chunkIndex = idx;
+    const chunkText = chunks[idx];
     const preferMale = state.settings.voiceGender !== 'female';
     const rate = Math.max(0.5, Math.min(2.0, Number(state.settings.voiceRate || 1.0)));
     const apiKey = state.settings.geminiKey?.trim();
-    const useCloud = state.settings.useNeuralAudio !== false && Boolean(apiKey) && navigator.onLine;
+    const wantInstant = state.settings.audioEngineMode === 'instant';
+    const useCloud = !wantInstant && state.settings.useNeuralAudio !== false && Boolean(apiKey) && navigator.onLine && Date.now() >= _neuralTtsCooldownUntil;
+
+    const advanceNext = () => {
+      if (runToken !== _studyAudioRunToken) return;
+      playStudyChunkAt(idx + 1, runToken);
+    };
 
     if (useCloud) {
-      const audioUrl = await fetchGeminiNeuralAudio(cleanText, preferMale, apiKey, { mode, langLabel });
-      if (_activeStudyAudioKey !== playKey) return; // Cancelado enquanto gerava
-      if (audioUrl) {
+      if (idx === 0) {
+        _studyAudioState.status = 'loading';
+        notifyStudyAudioListeners();
+      }
+
+      const res = await fetchGeminiNeuralAudio(chunkText, preferMale, apiKey, {
+        mode: _studyAudioState.mode,
+        langLabel: _studyAudioState.langLabel,
+      });
+      if (runToken !== _studyAudioRunToken) return;
+
+      if (res && res.url) {
+        // Pipeline paralelo: já pré-carrega o próximo bloco em background enquanto este toca!
+        if (idx + 1 < chunks.length) {
+          fetchGeminiNeuralAudio(chunks[idx + 1], preferMale, apiKey, {
+            mode: _studyAudioState.mode,
+            langLabel: _studyAudioState.langLabel,
+          }).catch(() => {});
+        }
+
         if (!_ttsAudioEl) _ttsAudioEl = new Audio();
-        _ttsAudioEl.src = audioUrl;
+        _ttsAudioEl.src = res.url;
         _ttsAudioEl.playbackRate = rate;
         _studyAudioState.engine = 'neural';
+        _studyAudioState.fromCache = Boolean(res.fromCache);
         _studyAudioState.status = 'playing';
-        if (btnEl) btnEl.textContent = '⏹ Parar Áudio HD';
-        _ttsAudioEl.onended = () => { if (_activeStudyAudioKey === playKey) stopStudyAudio(); };
-        _ttsAudioEl.onerror = () => { if (_activeStudyAudioKey === playKey) stopStudyAudio(); };
+        if (_activeStudyBtn) _activeStudyBtn.textContent = '⏹ Parar Áudio HD';
+        _ttsAudioEl.onended = advanceNext;
+        _ttsAudioEl.onerror = () => {
+          if (runToken === _studyAudioRunToken) playStudyBrowserChunk(chunkText, runToken, preferMale, advanceNext);
+        };
         notifyStudyAudioListeners();
         try {
           await _ttsAudioEl.play();
@@ -1790,39 +1974,81 @@
       }
     }
 
-    // Fallback nativo do navegador (offline ou sem chave Gemini)
-    if (!('speechSynthesis' in window)) {
+    // Fallback instantâneo (< 80ms) com melhor voz natural do aparelho
+    if (runToken !== _studyAudioRunToken) return;
+    playStudyBrowserChunk(chunkText, runToken, preferMale, advanceNext);
+  }
+
+  function setStudyAudioRate(newRate) {
+    const rate = Math.max(0.5, Math.min(2.0, Number(newRate || 1.0)));
+    state.settings.voiceRate = rate;
+    writeStore(KEYS.SETTINGS, state.settings);
+
+    if (_studyAudioState.status === 'playing' || _studyAudioState.status === 'paused') {
+      if (_studyAudioState.engine === 'neural' && _ttsAudioEl) {
+        _ttsAudioEl.playbackRate = rate;
+      } else if (_studyAudioState.engine === 'browser' && 'speechSynthesis' in window) {
+        const curChunk = _studyAudioState.chunks[_studyAudioState.chunkIndex] || _studyAudioState.cleanText;
+        if (curChunk && _studyAudioState.status === 'playing') {
+          const runTok = _studyAudioRunToken;
+          playStudyBrowserChunk(curChunk, runTok, state.settings.voiceGender !== 'female', () => {
+            if (runTok === _studyAudioRunToken) playStudyChunkAt(_studyAudioState.chunkIndex + 1, runTok);
+          });
+        }
+      }
+    }
+    notifyStudyAudioListeners();
+  }
+
+  function getStudyAudioState() {
+    return {
+      ..._studyAudioState,
+      rate: Number(state.settings.voiceRate || 1.0),
+      voiceGender: state.settings.voiceGender || 'male',
+      audioEngineMode: state.settings.audioEngineMode || 'hd',
+    };
+  }
+
+  async function speakStudyAudio(rawText, { mode = 'narration', langLabel = '', key = '', title = '', btnEl = null } = {}) {
+    const cleanText = String(rawText || '')
+      .replace(/[#*`>|_]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, mode === 'original' ? 280 : 1800);
+
+    if (!cleanText) return;
+    const playKey = key || `${mode}:${cleanText.slice(0, 60)}`;
+
+    if (_activeStudyAudioKey === playKey) {
       stopStudyAudio();
-      showToast('Síntese de voz não disponível neste navegador.', 'warning');
       return;
     }
 
-    _studyAudioState.engine = 'browser';
-    _studyAudioState.status = 'playing';
-    if (btnEl) btnEl.textContent = '⏹ Parar Áudio';
-    const utt = new SpeechSynthesisUtterance(cleanText);
-    utt.lang = 'pt-BR';
-    utt.rate = rate;
-    utt.pitch = 1.0;
-    const picked = pickBestBrowserVoice(preferMale, state.settings.voiceId);
-    if (picked?.raw) utt.voice = picked.raw;
-    utt.onend = () => { if (_activeStudyAudioKey === playKey) stopStudyAudio(); };
-    utt.onerror = (ev) => {
-      if (ev.error === 'canceled' || ev.error === 'interrupted') return;
-      if (_activeStudyAudioKey === playKey) stopStudyAudio();
-    };
-    _studyAudioState.utterance = utt;
-    notifyStudyAudioListeners();
-    window.speechSynthesis.speak(utt);
+    stopBibleSpeech();
+    stopStudyAudio();
 
-    // Keep-alive Chrome para evitar corte silencioso após ~15s
-    _studyAudioKeepAlive = setInterval(() => {
-      if (_activeStudyAudioKey !== playKey) return clearInterval(_studyAudioKeepAlive);
-      if (_studyAudioState.status === 'playing' && window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
-        window.speechSynthesis.pause();
-        window.speechSynthesis.resume();
-      }
-    }, 9000);
+    const runToken = ++_studyAudioRunToken;
+    const chunks = splitTextIntoAudioChunks(cleanText, mode);
+    _activeStudyAudioKey = playKey;
+    _studyAudioState.status = 'loading';
+    _studyAudioState.fromCache = false;
+    _studyAudioState.key = playKey;
+    _studyAudioState.mode = mode;
+    _studyAudioState.langLabel = langLabel;
+    _studyAudioState.cleanText = cleanText;
+    _studyAudioState.chunks = chunks;
+    _studyAudioState.chunkIndex = 0;
+    _studyAudioState.title = title || (mode === 'original' ? `Pronúncia (${langLabel || 'Original'})` : cleanText.slice(0, 42) + (cleanText.length > 42 ? '…' : ''));
+
+    if (btnEl) {
+      _activeStudyBtn = btnEl;
+      _activeStudyBtnOrigText = btnEl.textContent;
+      btnEl.textContent = state.settings.audioEngineMode === 'instant' ? '⏹ Parar Áudio' : '⏳ Preparando...';
+      btnEl.classList.add('is-speaking');
+    }
+    notifyStudyAudioListeners();
+
+    await playStudyChunkAt(0, runToken);
   }
 
   function pickBestBrowserVoice(preferMale, specificId) {
@@ -1892,7 +2118,7 @@
 
     if (useNeural) {
       showToast('Gerando amostra da Voz Neural Gemini HD...', 'info');
-      const audioUrl = await fetchGeminiNeuralAudio('O Senhor é o meu pastor; nada me faltará.', isMale, apiKey);
+      const audioUrl = await fetchGeminiNeuralAudioUrl('O Senhor é o meu pastor; nada me faltará.', isMale, apiKey);
       if (audioUrl) {
         if (!_ttsAudioEl) _ttsAudioEl = new Audio();
         _ttsAudioEl.src = audioUrl;
@@ -1996,7 +2222,7 @@
 
     if (useNeural) {
       try {
-        const audioUrl = await fetchGeminiNeuralAudio(text, preferMale, apiKey);
+        const audioUrl = await fetchGeminiNeuralAudioUrl(text, preferMale, apiKey);
         if (token !== _ttsToken) return;
         if (audioUrl) {
           if (!_ttsAudioEl) _ttsAudioEl = new Audio();
@@ -2015,7 +2241,7 @@
           if (state.tts.index + 1 < state.tts.queue.length) {
             const nextItem = state.tts.queue[state.tts.index + 1];
             const nextText = formatSpokenVerse(nextItem, false, false);
-            fetchGeminiNeuralAudio(nextText, preferMale, apiKey).catch(() => {});
+            fetchGeminiNeuralAudioUrl(nextText, preferMale, apiKey).catch(() => {});
           }
           return;
         }
@@ -2297,10 +2523,11 @@
 
   // Cascata Resiliente de Chamadas JSON ao Gemini
   // Cascata Resiliente de Chamadas JSON ao Gemini
-  async function callGeminiJsonWithCascade(prompt, preferredModel, apiKey) {
+  async function callGeminiJsonWithCascade(prompt, preferredModel, apiKey, options = {}) {
     const verifiedModels = [
-      'gemini-3.5-flash-lite',
+      'gemini-2.5-flash',
       'gemini-3.1-flash-lite-preview',
+      'gemini-3.5-flash-lite',
       'gemini-3.8-flash',
       'gemini-3.1-pro-preview',
     ];
@@ -2315,17 +2542,24 @@
       .filter((m) => !verifiedModels.includes(m) && !isGeminiModelBlacklisted(m))
       .sort((a, b) => scoreGeminiModel(b) - scoreGeminiModel(a));
 
-    const pool = [cleanPref, ...verifiedModels, ...otherDiscovered];
+    const pool = options.fast ? [...verifiedModels, cleanPref, ...otherDiscovered] : [cleanPref, ...verifiedModels, ...otherDiscovered];
 
     const candidateSet = new Set();
     const uniqueCandidates = [];
     pool.forEach((m) => {
       const clean = (m || '').replace(/^models\//, '').trim();
-      if (clean && !isGeminiModelBlacklisted(clean) && !candidateSet.has(clean) && uniqueCandidates.length < 5) {
+      if (clean && !isGeminiModelBlacklisted(clean) && !candidateSet.has(clean) && uniqueCandidates.length < 4) {
         candidateSet.add(clean);
         uniqueCandidates.push(clean);
       }
     });
+
+    const timeoutMs = Number(options.timeoutMs || (options.fast ? 9500 : 12000));
+    const genCfg = {
+      temperature: 0.35,
+      responseMimeType: 'application/json',
+    };
+    if (options.maxOutputTokens) genCfg.maxOutputTokens = Number(options.maxOutputTokens);
 
     let lastErrorMsg = '';
 
@@ -2340,14 +2574,11 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: {
-                temperature: 0.35,
-                responseMimeType: 'application/json',
-              },
+              generationConfig: genCfg,
             }),
           },
-          0, // 0 retries na esteira interativa: falha em um modelo -> salta IMEDIATAMENTE para o próximo
-          12000 // Timeout rigoroso de 12 segundos por modelo
+          0,
+          timeoutMs
         );
 
         if (res.ok) {
@@ -2629,8 +2860,13 @@ PADRÃO DE EXCELÊNCIA OBRIGATÓRIO NA RESPOSTA (NÍVEL EXEGESE DE SEMINÁRIO & 
 
   let _theologianAbortCtrl = null;
   let _theologianTimerInterval = null;
+  let _theologianStartedAt = 0;
 
-  function stopTheologianGeneration() {
+  function stopTheologianGeneration(fromSendBtn = false) {
+    // Guarda anti-duplo-toque no celular (impede que 2 toques rápidos em Enviar cancelem a própria mensagem!)
+    if (fromSendBtn && _theologianStartedAt && (Date.now() - _theologianStartedAt) < 1400) {
+      return;
+    }
     if (_theologianAbortCtrl) {
       try { _theologianAbortCtrl.abort(); } catch (_) {}
       _theologianAbortCtrl = null;
@@ -2648,10 +2884,10 @@ PADRÃO DE EXCELÊNCIA OBRIGATÓRIO NA RESPOSTA (NÍVEL EXEGESE DE SEMINÁRIO & 
     apiKey,
     { onStatus = null, onChunk = null, abortSignal = null } = {}
   ) {
-    // Ordem priorizada por velocidade de 1º token (TTFT) e estabilidade comprovada
+    // Ordem priorizada por velocidade de 1º token (TTFT) e estabilidade comprovada em 4G/Mobile
     const fastModels = [
-      'gemini-3.1-flash-lite-preview',
       'gemini-2.5-flash',
+      'gemini-3.1-flash-lite-preview',
       'gemini-3.5-flash-lite',
       'gemini-3.8-flash',
       'gemini-3.1-pro-preview',
@@ -2687,6 +2923,24 @@ PADRÃO DE EXCELÊNCIA OBRIGATÓRIO NA RESPOSTA (NÍVEL EXEGESE DE SEMINÁRIO & 
     const maxTokens = depth === 'objetivo' ? 2048 : depth === 'academico' ? 6144 : 4096;
 
     let lastErrorMsg = '';
+    const payload = {
+      systemInstruction: {
+        parts: [{ text: systemInstruction }],
+      },
+      contents,
+      generationConfig: {
+        temperature: 0.42,
+        maxOutputTokens: maxTokens,
+      },
+    };
+
+    const extractVisibleText = (chunkObj) => {
+      const parts = chunkObj?.candidates?.[0]?.content?.parts || [];
+      return parts
+        .filter((p) => !p.thought && typeof p.text === 'string')
+        .map((p) => p.text)
+        .join('');
+    };
 
     for (let i = 0; i < uniqueCandidates.length; i++) {
       if (abortSignal?.aborted) {
@@ -2698,13 +2952,13 @@ PADRÃO DE EXCELÊNCIA OBRIGATÓRIO NA RESPOSTA (NÍVEL EXEGESE DE SEMINÁRIO & 
         onStatus(`Conectando em ${model} (streaming em tempo real)...`, model);
       }
 
-      // Timeout rápido de 9s para o PRIMEIRO BYTE (se o modelo travar ou estiver lento, salta rápido!)
+      // Timeout generoso para 4G móvel (16s para o 1º byte) evitando falsos cancelamentos
       const localCtrl = new AbortController();
       let timedOut = false;
       const firstByteTimer = setTimeout(() => {
         timedOut = true;
         try { localCtrl.abort(); } catch (_) {}
-      }, 9500);
+      }, 16000);
 
       const onExternalAbort = () => {
         try { localCtrl.abort(); } catch (_) {}
@@ -2715,17 +2969,6 @@ PADRÃO DE EXCELÊNCIA OBRIGATÓRIO NA RESPOSTA (NÍVEL EXEGESE DE SEMINÁRIO & 
 
       try {
         const streamUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
-        const payload = {
-          systemInstruction: {
-            parts: [{ text: systemInstruction }],
-          },
-          contents,
-          generationConfig: {
-            temperature: 0.42,
-            maxOutputTokens: maxTokens,
-          },
-        };
-
         const res = await fetch(streamUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -2758,9 +3001,7 @@ PADRÃO DE EXCELÊNCIA OBRIGATÓRIO NA RESPOSTA (NÍVEL EXEGESE DE SEMINÁRIO & 
               const jsonStr = line.slice(5).trim();
               if (!jsonStr || jsonStr === '[DONE]') continue;
               try {
-                const chunkObj = JSON.parse(jsonStr);
-                const parts = chunkObj?.candidates?.[0]?.content?.parts || [];
-                const delta = parts.map((p) => p.text || '').join('');
+                const delta = extractVisibleText(JSON.parse(jsonStr));
                 if (delta) {
                   fullText += delta;
                   if (onChunk) onChunk(fullText, model);
@@ -2769,12 +3010,9 @@ PADRÃO DE EXCELÊNCIA OBRIGATÓRIO NA RESPOSTA (NÍVEL EXEGESE DE SEMINÁRIO & 
             }
           }
 
-          // Processa eventual resíduo no buffer
           if (buffer.trim().startsWith('data:')) {
             try {
-              const chunkObj = JSON.parse(buffer.trim().slice(5).trim());
-              const parts = chunkObj?.candidates?.[0]?.content?.parts || [];
-              const delta = parts.map((p) => p.text || '').join('');
+              const delta = extractVisibleText(JSON.parse(buffer.trim().slice(5).trim()));
               if (delta) {
                 fullText += delta;
                 if (onChunk) onChunk(fullText, model);
@@ -2791,13 +3029,9 @@ PADRÃO DE EXCELÊNCIA OBRIGATÓRIO NA RESPOSTA (NÍVEL EXEGESE DE SEMINÁRIO & 
             return { success: true, text: fullText, usedModel: model };
           }
         } else if (res.ok) {
-          // Fallback caso o ambiente não exponha ReadableStream
           const data = await res.json();
           const arr = Array.isArray(data) ? data : [data];
-          const txt = arr
-            .map((item) => (item?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join(''))
-            .join('')
-            .trim();
+          const txt = arr.map(extractVisibleText).join('').trim();
           if (txt) {
             if (onChunk) onChunk(txt, model);
             if (state.settings.geminiModel !== model) {
@@ -2824,13 +3058,38 @@ PADRÃO DE EXCELÊNCIA OBRIGATÓRIO NA RESPOSTA (NÍVEL EXEGESE DE SEMINÁRIO & 
           return { success: false, aborted: true, error: 'Geração interrompida pelo usuário.' };
         }
         lastErrorMsg = timedOut
-          ? `${model} excedeu 9,5s sem iniciar resposta — alternando para modelo mais rápido...`
+          ? `${model} excedeu 16s sem iniciar resposta — alternando modelo...`
           : err.message || String(err);
         console.warn(`[Teólogo IA Stream] Falha em ${model}:`, lastErrorMsg);
       } finally {
         if (abortSignal) {
           abortSignal.removeEventListener('abort', onExternalAbort);
         }
+      }
+    }
+
+    // Fallback final resiliente não-streaming (:generateContent) caso o SSE tenha sido bloqueado por proxy/4G
+    if (!abortSignal?.aborted && uniqueCandidates.length > 0) {
+      const fbModel = uniqueCandidates.find((m) => !isGeminiModelBlacklisted(m)) || uniqueCandidates[0];
+      if (onStatus) onStatus(`Recuperando resposta via conexão direta (${fbModel})...`, fbModel);
+      try {
+        const directUrl = `https://generativelanguage.googleapis.com/v1beta/models/${fbModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const directRes = await fetchGeminiWithRetry(
+          directUrl,
+          { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) },
+          0,
+          28000
+        );
+        if (directRes.ok) {
+          const data = await directRes.json();
+          const txt = extractVisibleText(data).trim();
+          if (txt) {
+            if (onChunk) onChunk(txt, fbModel);
+            return { success: true, text: txt, usedModel: fbModel };
+          }
+        }
+      } catch (fbErr) {
+        lastErrorMsg = fbErr?.message || lastErrorMsg;
       }
     }
 
@@ -3141,6 +3400,8 @@ Retorne ESTRITAMENTE um JSON válido:
     scrollTheologianToBottom();
 
     stopTheologianGeneration();
+    _theologianStartedAt = Date.now();
+    window.__PREGADOR_BUSY__ = true;
     _theologianAbortCtrl = new AbortController();
     const startTs = performance.now();
     let streamRaf = null;
@@ -3265,6 +3526,7 @@ Retorne ESTRITAMENTE um JSON válido:
     } finally {
       if (streamRaf) cancelAnimationFrame(streamRaf);
       stopTheologianGeneration();
+      window.__PREGADOR_BUSY__ = false;
       state.theologian.isSending = false;
       state.theologian.thinkingStatus = '';
       state.theologian.streamingText = '';
@@ -5598,6 +5860,8 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
       stopStudyAudio,
       pauseResumeStudyAudio,
       setStudyAudioRate,
+      setAudioEngineMode,
+      prefetchStudyPronunciation,
       getStudyAudioState,
       setVoiceGender: (gender) => {
         state.settings.voiceGender = gender === 'female' ? 'female' : 'male';
@@ -5629,8 +5893,8 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
       },
       openTheologianWithPrompt,
       getGeminiKey: () => state.settings.geminiKey?.trim() || '',
-      callGeminiJson: (prompt) =>
-        callGeminiJsonWithCascade(prompt, state.settings.geminiModel, state.settings.geminiKey?.trim()),
+      callGeminiJson: (prompt, options = {}) =>
+        callGeminiJsonWithCascade(prompt, state.settings.geminiModel, state.settings.geminiKey?.trim(), options),
       getCustomLexicon: () => state.bible.customLexicon || [],
       addCustomLexiconEntry: (entry) => {
         state.bible.customLexicon = [entry, ...(state.bible.customLexicon || [])].slice(0, 120);
@@ -8112,7 +8376,7 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
     if (sendBtn) {
       sendBtn.onclick = () => {
         if (state.theologian.isSending) {
-          stopTheologianGeneration();
+          stopTheologianGeneration(true);
         } else {
           sendTheologianMessage(inputEl ? inputEl.value : state.theologian.draftInput);
         }
