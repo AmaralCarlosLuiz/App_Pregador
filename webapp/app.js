@@ -5227,7 +5227,7 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
       <div class="quick-actions">
         <button class="btn btn-primary" id="qa-new">＋ Novo Sermão</button>
         <button class="btn btn-purple" id="qa-theologian">🧠 Teólogo IA Autodidata</button>
-        <button class="btn btn-outline" id="qa-ai">✨ Gerar Esboço Rápido</button>
+        <button class="btn btn-teal" id="qa-ai">✨ Gerar Esboço Rápido</button>
         <button class="btn btn-gold" id="qa-pulpit">🎤 Modo Púlpito</button>
         <button class="btn btn-emerald" id="qa-tpl">📁 Modelos (150)</button>
       </div>
