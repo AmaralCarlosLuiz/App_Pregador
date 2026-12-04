@@ -4252,6 +4252,35 @@ html[data-effective-mode="projector"] .atlas-dossier-card {
   border-width: 1.5px;
 }
 
+/* Cursor animado de Streaming em Tempo Real no Teólogo IA */
+.theo-stream-cursor {
+  display: inline-block;
+  width: 8px;
+  height: 16px;
+  margin-left: 4px;
+  vertical-align: -2px;
+  border-radius: 2px;
+  background: var(--gold);
+  animation: theoBlink 0.75s steps(2, start) infinite;
+}
+
+@keyframes theoBlink {
+  to { opacity: 0; }
+}
+
+.theo-pending-recovery {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(139, 92, 246, 0.1);
+  border: 1px dashed rgba(139, 92, 246, 0.45);
+}
+
+
 
 
 
