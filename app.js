@@ -24,6 +24,8 @@
     AI_MEMORY: 'pp_web_ai_memory_v1',
     AI_CHATS: 'pp_web_ai_chats_v1',
     CUSTOM_LEXICON: 'pp_web_custom_lexicon_v1',
+    CUSTOM_ATLAS: 'pp_web_custom_atlas_v1',
+    TRANSLATOR_HISTORY: 'pp_web_translator_history_v1',
   };
 
   const SERMON_CATEGORIES = [
@@ -365,6 +367,10 @@
       elevatedDark: '#0f172a',
       surfaceDark: '#131c31',
       surface2Dark: '#1b2742',
+      bgLight: '#e6effc',
+      elevatedLight: '#f3f7ff',
+      surfaceLight: '#ffffff',
+      surface2Light: '#edf3fe',
     },
     {
       id: 'emerald-grace',
@@ -379,6 +385,10 @@
       elevatedDark: '#0a1e17',
       surfaceDark: '#0f2920',
       surface2Dark: '#16382c',
+      bgLight: '#e2f4eb',
+      elevatedLight: '#effaf4',
+      surfaceLight: '#ffffff',
+      surface2Light: '#e9f7f0',
     },
     {
       id: 'imperial-purple',
@@ -393,6 +403,10 @@
       elevatedDark: '#140e26',
       surfaceDark: '#1c1433',
       surface2Dark: '#271c47',
+      bgLight: '#ede6fe',
+      elevatedLight: '#f6f2ff',
+      surfaceLight: '#ffffff',
+      surface2Light: '#f1ebfe',
     },
     {
       id: 'crimson-covenant',
@@ -407,6 +421,10 @@
       elevatedDark: '#210b12',
       surfaceDark: '#2c1019',
       surface2Dark: '#3d1623',
+      bgLight: '#fce8ec',
+      elevatedLight: '#fff3f5',
+      surfaceLight: '#ffffff',
+      surface2Light: '#fdeef1',
     },
     {
       id: 'ocean-teal',
@@ -421,6 +439,10 @@
       elevatedDark: '#081c26',
       surfaceDark: '#0d2633',
       surface2Dark: '#143547',
+      bgLight: '#dff4f9',
+      elevatedLight: '#eefafd',
+      surfaceLight: '#ffffff',
+      surface2Light: '#e7f7fb',
     },
     {
       id: 'amber-parchment',
@@ -435,6 +457,10 @@
       elevatedDark: '#1f160a',
       surfaceDark: '#2b1f0f',
       surface2Dark: '#3b2b15',
+      bgLight: '#f6ecd7',
+      elevatedLight: '#fbf5e8',
+      surfaceLight: '#fffdf8',
+      surface2Light: '#f8f0df',
     },
     {
       id: 'olive-zion',
@@ -449,6 +475,10 @@
       elevatedDark: '#121e0b',
       surfaceDark: '#1a2a10',
       surface2Dark: '#243a17',
+      bgLight: '#ebf3dc',
+      elevatedLight: '#f4f9ea',
+      surfaceLight: '#ffffff',
+      surface2Light: '#f0f6e4',
     },
     {
       id: 'slate-executive',
@@ -463,6 +493,10 @@
       elevatedDark: '#11151f',
       surfaceDark: '#181d2a',
       surface2Dark: '#22293a',
+      bgLight: '#e4e8f3',
+      elevatedLight: '#f0f3fa',
+      surfaceLight: '#ffffff',
+      surface2Light: '#ebeff7',
     },
     {
       id: 'burgundy-rose',
@@ -477,6 +511,10 @@
       elevatedDark: '#220912',
       surfaceDark: '#2d0d19',
       surface2Dark: '#3d1222',
+      bgLight: '#fae6ec',
+      elevatedLight: '#fff2f6',
+      surfaceLight: '#ffffff',
+      surface2Light: '#fcedf1',
     },
     {
       id: 'midnight-cyan',
@@ -491,6 +529,10 @@
       elevatedDark: '#0b1329',
       surfaceDark: '#111d3d',
       surface2Dark: '#172752',
+      bgLight: '#dfeefb',
+      elevatedLight: '#eef6fe',
+      surfaceLight: '#ffffff',
+      surface2Light: '#e6f2fc',
     },
     {
       id: 'copper-flame',
@@ -505,6 +547,10 @@
       elevatedDark: '#221008',
       surfaceDark: '#2e170c',
       surface2Dark: '#3f1f11',
+      bgLight: '#f9e7da',
+      elevatedLight: '#fef3eb',
+      surfaceLight: '#fffdfb',
+      surface2Light: '#fbefe5',
     },
     {
       id: 'onyx-pure-gold',
@@ -519,6 +565,10 @@
       elevatedDark: '#0c0c0c',
       surfaceDark: '#141414',
       surface2Dark: '#1e1e1e',
+      bgLight: '#eee9df',
+      elevatedLight: '#f7f4ee',
+      surfaceLight: '#fffefb',
+      surface2Light: '#f3efe6',
     },
     {
       id: 'amethyst-majesty',
@@ -533,6 +583,10 @@
       elevatedDark: '#170b28',
       surfaceDark: '#201037',
       surface2Dark: '#2d174d',
+      bgLight: '#f0e4fd',
+      elevatedLight: '#f8f2ff',
+      surfaceLight: '#ffffff',
+      surface2Light: '#f4ebfe',
     },
     {
       id: 'jerusalem-terracotta',
@@ -547,6 +601,10 @@
       elevatedDark: '#20130b',
       surfaceDark: '#2b1a10',
       surface2Dark: '#3a2418',
+      bgLight: '#f4e5d8',
+      elevatedLight: '#faf1e9',
+      surfaceLight: '#fffcfa',
+      surface2Light: '#f7ece2',
     },
     {
       id: 'forest-pine',
@@ -561,6 +619,10 @@
       elevatedDark: '#091a11',
       surfaceDark: '#0e2619',
       surface2Dark: '#143624',
+      bgLight: '#e0f2e6',
+      elevatedLight: '#eef9f2',
+      surfaceLight: '#ffffff',
+      surface2Light: '#e8f5ec',
     },
     {
       id: 'cobalt-modern',
@@ -575,6 +637,10 @@
       elevatedDark: '#0d172e',
       surfaceDark: '#13203f',
       surface2Dark: '#1b2c56',
+      bgLight: '#e0e9fb',
+      elevatedLight: '#eff4fe',
+      surfaceLight: '#ffffff',
+      surface2Light: '#e8effd',
     },
   ];
 
@@ -625,28 +691,60 @@
     updatedAt: null,
   };
 
+  function hexToRgbStr(hex) {
+    const clean = String(hex || '').replace('#', '').trim();
+    if (clean.length !== 6) return '59, 130, 246';
+    const n = parseInt(clean, 16);
+    if (Number.isNaN(n)) return '59, 130, 246';
+    return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
+  }
+
   function applyThemeAndPalette() {
     const isLight = state.settings.theme === 'light';
     document.body.className = `theme-${isLight ? 'light' : 'dark'}`;
     const pal = COLOR_PALETTES.find((p) => p.id === state.settings.palette) || COLOR_PALETTES[0];
-    const rootStyle = document.documentElement.style;
+    const priRgb = hexToRgbStr(pal.primary);
+    const goldRgb = hexToRgbStr(pal.gold);
 
-    rootStyle.setProperty('--primary', isLight ? pal.primaryLight : pal.primary);
-    rootStyle.setProperty('--primary-hover', pal.primaryHover);
-    rootStyle.setProperty('--gold', pal.gold);
-    rootStyle.setProperty('--gold-soft', pal.goldSoft);
+    const vars = isLight
+      ? {
+          '--primary': pal.primaryLight || pal.primary,
+          '--primary-hover': pal.primaryHover,
+          '--gold': pal.gold,
+          '--gold-soft': pal.goldSoft,
+          '--bg': pal.bgLight || '#eef2f7',
+          '--bg-elevated': pal.elevatedLight || '#f8fafc',
+          '--surface': pal.surfaceLight || '#ffffff',
+          '--surface-2': pal.surface2Light || '#f1f5f9',
+          '--glass': `rgba(${hexToRgbStr(pal.elevatedLight || '#ffffff')}, 0.9)`,
+          '--border': `rgba(${priRgb}, 0.16)`,
+          '--border-strong': `rgba(${priRgb}, 0.3)`,
+          '--bg-app': `radial-gradient(circle at 12% 0%, rgba(${priRgb}, 0.13) 0%, transparent 48%), radial-gradient(circle at 92% 10%, rgba(${goldRgb}, 0.1) 0%, transparent 42%), ${pal.bgLight || '#eef2f7'}`,
+        }
+      : {
+          '--primary': pal.primary,
+          '--primary-hover': pal.primaryHover,
+          '--gold': pal.gold,
+          '--gold-soft': pal.goldSoft,
+          '--bg': pal.bgDark,
+          '--bg-elevated': pal.elevatedDark,
+          '--surface': pal.surfaceDark,
+          '--surface-2': pal.surface2Dark,
+          '--glass': `rgba(${hexToRgbStr(pal.elevatedDark)}, 0.88)`,
+          '--border': `rgba(${priRgb}, 0.2)`,
+          '--border-strong': `rgba(${priRgb}, 0.36)`,
+          '--bg-app': `radial-gradient(circle at 12% 0%, rgba(${priRgb}, 0.18) 0%, transparent 48%), radial-gradient(circle at 92% 10%, rgba(${goldRgb}, 0.1) 0%, transparent 42%), ${pal.bgDark}`,
+        };
 
-    if (isLight) {
-      rootStyle.setProperty('--bg', '#f1f5f9');
-      rootStyle.setProperty('--bg-elevated', '#ffffff');
-      rootStyle.setProperty('--surface', '#ffffff');
-      rootStyle.setProperty('--surface-2', '#f8fafc');
-    } else {
-      rootStyle.setProperty('--bg', pal.bgDark);
-      rootStyle.setProperty('--bg-elevated', pal.elevatedDark);
-      rootStyle.setProperty('--surface', pal.surfaceDark);
-      rootStyle.setProperty('--surface-2', pal.surface2Dark);
-    }
+    // Aplica tanto no <html> quanto no <body> para vencer regras CSS de body.theme-light
+    const targets = [document.documentElement.style, document.body.style];
+    Object.entries(vars).forEach(([k, v]) => {
+      targets.forEach((st) => st.setProperty(k, v));
+    });
+
+    // Atualiza meta theme-color da barra de status mobile/PWA
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', isLight ? (pal.elevatedLight || '#ffffff') : pal.bgDark);
   }
 
   const state = {
@@ -684,6 +782,8 @@
     bible: {
       subTab: 'reader', // 'reader' | 'lexicon' | 'atlas' | 'context'
       customLexicon: [],
+      customAtlas: [],
+      translatorHistory: [],
       cache: {}, // { ARC: books[] }
       loading: false,
       searchQuery: '',
@@ -1460,10 +1560,85 @@
   let _activeStudyAudioKey = null;
   let _activeStudyBtn = null;
   let _activeStudyBtnOrigText = '';
+  const _studyAudioState = {
+    status: 'idle', // 'idle' | 'loading' | 'playing' | 'paused'
+    engine: 'neural', // 'neural' | 'browser'
+    title: '',
+    mode: 'narration',
+    cleanText: '',
+    langLabel: '',
+    key: '',
+    utterance: null,
+  };
+  let _studyAudioKeepAlive = null;
+
+  function notifyStudyAudioListeners() {
+    renderStudyAudioDock();
+    try {
+      window.dispatchEvent(new CustomEvent('pregador:study-audio-change', { detail: { ..._studyAudioState, rate: Number(state.settings.voiceRate || 1.0) } }));
+    } catch (_) {}
+  }
+
+  function renderStudyAudioDock() {
+    let dock = document.getElementById('study-audio-dock');
+    if (_studyAudioState.status === 'idle') {
+      if (dock) dock.remove();
+      return;
+    }
+
+    if (!dock) {
+      dock = document.createElement('div');
+      dock.id = 'study-audio-dock';
+      dock.className = 'study-audio-dock';
+      document.body.appendChild(dock);
+    }
+
+    const rate = Number(state.settings.voiceRate || 1.0);
+    const isLoading = _studyAudioState.status === 'loading';
+    const isPaused = _studyAudioState.status === 'paused';
+    const statusBadge = isLoading
+      ? '⏳ Gerando Voz HD...'
+      : isPaused
+      ? '⏸ Pausado'
+      : _studyAudioState.engine === 'neural'
+      ? '🎙️ Voz Humana HD'
+      : '🔊 Voz do Aparelho';
+
+    const rates = [0.75, 0.85, 1.0, 1.15, 1.25, 1.5, 1.75, 2.0];
+    dock.innerHTML = `
+      <div class="study-audio-dock-info">
+        <span class="study-audio-badge">${statusBadge}</span>
+        <span class="study-audio-title">${esc(_studyAudioState.title || 'Áudio Exegético')}</span>
+      </div>
+      <div class="study-audio-dock-controls">
+        <button class="btn btn-xs ${isPaused ? 'btn-emerald' : 'btn-gold'}" id="sad-pause-btn" ${isLoading ? 'disabled' : ''} title="${isPaused ? 'Retomar áudio' : 'Pausar áudio'}">
+          ${isPaused ? '▶ Retomar' : '⏸ Pausar'}
+        </button>
+        <button class="btn btn-xs btn-danger" id="sad-stop-btn" title="Parar áudio">⏹ Parar</button>
+        <select id="sad-rate-sel" class="select-field study-audio-rate-sel" title="Velocidade da narração" aria-label="Velocidade do áudio">
+          ${rates.map((r) => `<option value="${r.toFixed(2)}" ${Math.abs(rate - r) < 0.04 ? 'selected' : ''}>${r.toFixed(r === 1 || r === 1.5 || r === 2 ? 1 : 2)}x</option>`).join('')}
+        </select>
+      </div>
+    `;
+
+    const pauseBtn = dock.querySelector('#sad-pause-btn');
+    const stopBtn = dock.querySelector('#sad-stop-btn');
+    const rateSel = dock.querySelector('#sad-rate-sel');
+    if (pauseBtn) pauseBtn.onclick = () => pauseResumeStudyAudio();
+    if (stopBtn) stopBtn.onclick = () => stopStudyAudio();
+    if (rateSel) rateSel.onchange = (e) => setStudyAudioRate(Number(e.target.value));
+  }
 
   function stopStudyAudio() {
+    clearInterval(_studyAudioKeepAlive);
+    _studyAudioKeepAlive = null;
     if (_ttsAudioEl) {
-      try { _ttsAudioEl.pause(); _ttsAudioEl.currentTime = 0; } catch (_) {}
+      try {
+        _ttsAudioEl.onended = null;
+        _ttsAudioEl.onerror = null;
+        _ttsAudioEl.pause();
+        _ttsAudioEl.currentTime = 0;
+      } catch (_) {}
     }
     try { window.speechSynthesis?.cancel(); } catch (_) {}
     if (_activeStudyBtn) {
@@ -1473,19 +1648,97 @@
     _activeStudyAudioKey = null;
     _activeStudyBtn = null;
     _activeStudyBtnOrigText = '';
+    _studyAudioState.status = 'idle';
+    _studyAudioState.key = '';
+    _studyAudioState.title = '';
+    _studyAudioState.cleanText = '';
+    _studyAudioState.utterance = null;
+    notifyStudyAudioListeners();
   }
 
-  async function speakStudyAudio(rawText, { mode = 'narration', langLabel = '', key = '', btnEl = null } = {}) {
+  function pauseResumeStudyAudio() {
+    if (_studyAudioState.status === 'idle' || _studyAudioState.status === 'loading') return;
+
+    if (_studyAudioState.engine === 'neural' && _ttsAudioEl) {
+      if (_studyAudioState.status === 'playing') {
+        try { _ttsAudioEl.pause(); } catch (_) {}
+        _studyAudioState.status = 'paused';
+        if (_activeStudyBtn) _activeStudyBtn.textContent = '▶ Retomar Áudio';
+      } else {
+        _ttsAudioEl.playbackRate = Math.max(0.5, Math.min(2.0, Number(state.settings.voiceRate || 1.0)));
+        _ttsAudioEl.play().catch(() => {});
+        _studyAudioState.status = 'playing';
+        if (_activeStudyBtn) _activeStudyBtn.textContent = '⏹ Parar Áudio HD';
+      }
+      notifyStudyAudioListeners();
+      return;
+    }
+
+    // Engine nativa do navegador (speechSynthesis)
+    if ('speechSynthesis' in window) {
+      if (_studyAudioState.status === 'playing') {
+        try { window.speechSynthesis.pause(); } catch (_) {}
+        _studyAudioState.status = 'paused';
+        if (_activeStudyBtn) _activeStudyBtn.textContent = '▶ Retomar Áudio';
+      } else {
+        try { window.speechSynthesis.resume(); } catch (_) {}
+        _studyAudioState.status = 'playing';
+        if (_activeStudyBtn) _activeStudyBtn.textContent = '⏹ Parar Áudio';
+      }
+      notifyStudyAudioListeners();
+    }
+  }
+
+  function setStudyAudioRate(newRate) {
+    const rate = Math.max(0.5, Math.min(2.0, Number(newRate || 1.0)));
+    state.settings.voiceRate = rate;
+    writeStore(KEYS.SETTINGS, state.settings);
+
+    if (_studyAudioState.status === 'playing' || _studyAudioState.status === 'paused') {
+      if (_studyAudioState.engine === 'neural' && _ttsAudioEl) {
+        _ttsAudioEl.playbackRate = rate;
+      } else if (_studyAudioState.engine === 'browser' && 'speechSynthesis' in window && _studyAudioState.cleanText) {
+        // Browser speechSynthesis não altera rate em tempo real; relança suavemente na nova velocidade
+        const wasPlaying = _studyAudioState.status === 'playing';
+        try { window.speechSynthesis.cancel(); } catch (_) {}
+        const utt = new SpeechSynthesisUtterance(_studyAudioState.cleanText);
+        utt.lang = 'pt-BR';
+        utt.rate = rate;
+        utt.pitch = 1.0;
+        const picked = pickBestBrowserVoice(state.settings.voiceGender !== 'female', state.settings.voiceId);
+        if (picked?.raw) utt.voice = picked.raw;
+        const currentKey = _activeStudyAudioKey;
+        utt.onend = () => { if (_activeStudyAudioKey === currentKey) stopStudyAudio(); };
+        utt.onerror = (ev) => {
+          if (ev.error === 'canceled' || ev.error === 'interrupted') return;
+          if (_activeStudyAudioKey === currentKey) stopStudyAudio();
+        };
+        _studyAudioState.utterance = utt;
+        if (wasPlaying) window.speechSynthesis.speak(utt);
+      }
+    }
+    notifyStudyAudioListeners();
+  }
+
+  function getStudyAudioState() {
+    return {
+      ..._studyAudioState,
+      rate: Number(state.settings.voiceRate || 1.0),
+      voiceGender: state.settings.voiceGender || 'male',
+    };
+  }
+
+  async function speakStudyAudio(rawText, { mode = 'narration', langLabel = '', key = '', title = '', btnEl = null } = {}) {
     const cleanText = String(rawText || '')
       .replace(/[#*`>|_]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim()
-      .slice(0, mode === 'original' ? 280 : 1800);
+      .slice(0, mode === 'original' ? 320 : 1800);
 
     if (!cleanText) return;
     const playKey = key || `${mode}:${cleanText.slice(0, 60)}`;
 
-    // Se clicar no mesmo botão que já está falando, para imediatamente
+    // Se clicar no mesmo botão que já está falando/pausado, para imediatamente
     if (_activeStudyAudioKey === playKey) {
       stopStudyAudio();
       return;
@@ -1495,15 +1748,23 @@
     stopStudyAudio();
 
     _activeStudyAudioKey = playKey;
+    _studyAudioState.status = 'loading';
+    _studyAudioState.key = playKey;
+    _studyAudioState.mode = mode;
+    _studyAudioState.langLabel = langLabel;
+    _studyAudioState.cleanText = cleanText;
+    _studyAudioState.title = title || (mode === 'original' ? `Pronúncia (${langLabel || 'Original'})` : cleanText.slice(0, 42) + (cleanText.length > 42 ? '…' : ''));
+
     if (btnEl) {
       _activeStudyBtn = btnEl;
       _activeStudyBtnOrigText = btnEl.textContent;
       btnEl.textContent = '⏳ Gerando Voz HD...';
       btnEl.classList.add('is-speaking');
     }
+    notifyStudyAudioListeners();
 
     const preferMale = state.settings.voiceGender !== 'female';
-    const rate = Math.max(0.75, Math.min(1.6, Number(state.settings.voiceRate || 1.0)));
+    const rate = Math.max(0.5, Math.min(2.0, Number(state.settings.voiceRate || 1.0)));
     const apiKey = state.settings.geminiKey?.trim();
     const useCloud = state.settings.useNeuralAudio !== false && Boolean(apiKey) && navigator.onLine;
 
@@ -1513,10 +1774,13 @@
       if (audioUrl) {
         if (!_ttsAudioEl) _ttsAudioEl = new Audio();
         _ttsAudioEl.src = audioUrl;
-        _ttsAudioEl.playbackRate = mode === 'original' ? 0.94 : rate;
+        _ttsAudioEl.playbackRate = rate;
+        _studyAudioState.engine = 'neural';
+        _studyAudioState.status = 'playing';
         if (btnEl) btnEl.textContent = '⏹ Parar Áudio HD';
-        _ttsAudioEl.onended = () => stopStudyAudio();
-        _ttsAudioEl.onerror = () => stopStudyAudio();
+        _ttsAudioEl.onended = () => { if (_activeStudyAudioKey === playKey) stopStudyAudio(); };
+        _ttsAudioEl.onerror = () => { if (_activeStudyAudioKey === playKey) stopStudyAudio(); };
+        notifyStudyAudioListeners();
         try {
           await _ttsAudioEl.play();
           return;
@@ -1533,16 +1797,32 @@
       return;
     }
 
+    _studyAudioState.engine = 'browser';
+    _studyAudioState.status = 'playing';
     if (btnEl) btnEl.textContent = '⏹ Parar Áudio';
     const utt = new SpeechSynthesisUtterance(cleanText);
     utt.lang = 'pt-BR';
-    utt.rate = mode === 'original' ? 0.85 : rate;
+    utt.rate = rate;
     utt.pitch = 1.0;
     const picked = pickBestBrowserVoice(preferMale, state.settings.voiceId);
     if (picked?.raw) utt.voice = picked.raw;
-    utt.onend = () => stopStudyAudio();
-    utt.onerror = () => stopStudyAudio();
+    utt.onend = () => { if (_activeStudyAudioKey === playKey) stopStudyAudio(); };
+    utt.onerror = (ev) => {
+      if (ev.error === 'canceled' || ev.error === 'interrupted') return;
+      if (_activeStudyAudioKey === playKey) stopStudyAudio();
+    };
+    _studyAudioState.utterance = utt;
+    notifyStudyAudioListeners();
     window.speechSynthesis.speak(utt);
+
+    // Keep-alive Chrome para evitar corte silencioso após ~15s
+    _studyAudioKeepAlive = setInterval(() => {
+      if (_activeStudyAudioKey !== playKey) return clearInterval(_studyAudioKeepAlive);
+      if (_studyAudioState.status === 'playing' && window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+        window.speechSynthesis.pause();
+        window.speechSynthesis.resume();
+      }
+    }, 9000);
   }
 
   function pickBestBrowserVoice(preferMale, specificId) {
@@ -5316,6 +5596,37 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
       showToast,
       speakStudyAudio,
       stopStudyAudio,
+      pauseResumeStudyAudio,
+      setStudyAudioRate,
+      getStudyAudioState,
+      setVoiceGender: (gender) => {
+        state.settings.voiceGender = gender === 'female' ? 'female' : 'male';
+        writeStore(KEYS.SETTINGS, state.settings);
+        updateActiveVoiceLabel();
+        notifyStudyAudioListeners();
+      },
+      getCustomAtlas: () => state.bible.customAtlas || [],
+      addCustomAtlasPlace: (place) => {
+        const list = (state.bible.customAtlas || []).filter((x) => x.id !== place.id);
+        state.bible.customAtlas = [place, ...list].slice(0, 60);
+        writeStore(KEYS.CUSTOM_ATLAS, state.bible.customAtlas);
+        state.aiMemory.xp = (state.aiMemory.xp || 0) + 10;
+        saveAiMemory({ syncCloud: true });
+        renderChrome();
+      },
+      deleteCustomAtlasPlace: (id) => {
+        state.bible.customAtlas = (state.bible.customAtlas || []).filter((x) => x.id !== id);
+        writeStore(KEYS.CUSTOM_ATLAS, state.bible.customAtlas);
+      },
+      getTranslatorHistory: () => state.bible.translatorHistory || [],
+      addTranslatorHistory: (item) => {
+        state.bible.translatorHistory = [item, ...(state.bible.translatorHistory || [])].slice(0, 30);
+        writeStore(KEYS.TRANSLATOR_HISTORY, state.bible.translatorHistory);
+      },
+      clearTranslatorHistory: () => {
+        state.bible.translatorHistory = [];
+        writeStore(KEYS.TRANSLATOR_HISTORY, []);
+      },
       openTheologianWithPrompt,
       getGeminiKey: () => state.settings.geminiKey?.trim() || '',
       callGeminiJson: (prompt) =>
@@ -6826,7 +7137,7 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
                     <div class="palette-swatches">
                       <span class="palette-dot" style="background:${pal.primary};" title="Cor Primária"></span>
                       <span class="palette-dot" style="background:${pal.gold};" title="Destaque Ministerial"></span>
-                      <span class="palette-dot" style="background:${pal.surfaceDark};" title="Superfície"></span>
+                      <span class="palette-dot" style="background:${isDark ? pal.bgDark : (pal.bgLight || '#eef2f7')};" title="Fundo da Tela (${isDark ? 'Escuro' : 'Claro'})"></span>
                     </div>
                     ${active ? `<span class="tag tag-gold" style="font-size:11px;">✓ Ativa</span>` : ''}
                   </div>
@@ -8830,6 +9141,14 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
     const storedCustomLex = readStoreSync(KEYS.CUSTOM_LEXICON);
     if (Array.isArray(storedCustomLex) && storedCustomLex.length > 0) {
       state.bible.customLexicon = storedCustomLex;
+    }
+    const storedCustomAtlas = readStoreSync(KEYS.CUSTOM_ATLAS);
+    if (Array.isArray(storedCustomAtlas) && storedCustomAtlas.length > 0) {
+      state.bible.customAtlas = storedCustomAtlas;
+    }
+    const storedTransHist = readStoreSync(KEYS.TRANSLATOR_HISTORY);
+    if (Array.isArray(storedTransHist) && storedTransHist.length > 0) {
+      state.bible.translatorHistory = storedTransHist;
     }
 
     // Carrega Usuários e Trilha de Auditoria

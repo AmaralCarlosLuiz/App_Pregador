@@ -68,7 +68,8 @@ body {
   padding: 0;
   width: 100%;
   min-height: 100dvh;
-  background: var(--bg);
+  background: var(--bg-app, var(--bg));
+  background-attachment: fixed;
   color: var(--text);
   font-family: var(--font-sans);
   font-size: 1rem;
@@ -77,6 +78,7 @@ body {
   touch-action: manipulation;
   overscroll-behavior-y: contain;
   overflow-x: clip;
+  transition: background-color 0.22s ease, color 0.18s ease;
 }
 
 /* REGRA DE OURO iOS: >= 16px em inputs evita o zoom indesejado do Safari */
@@ -4278,6 +4280,259 @@ html[data-effective-mode="projector"] .atlas-dossier-card {
   border-radius: 14px;
   background: rgba(139, 92, 246, 0.1);
   border: 1px dashed rgba(139, 92, 246, 0.45);
+}
+
+/* ==========================================================================
+   PLAYER GLOBAL DE ÁUDIO EXEGÉTICO (PAUSAR, PARAR, VELOCIDADE) & TRADUTOR
+   ========================================================================== */
+.study-audio-dock {
+  position: fixed;
+  right: 16px;
+  bottom: calc(76px + var(--safe-bottom));
+  z-index: 120;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  max-width: min(520px, calc(100vw - 24px));
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: var(--glass);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1.5px solid var(--gold);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.36);
+}
+
+@media (min-width: 860px) {
+  .study-audio-dock {
+    bottom: 20px;
+    right: 22px;
+  }
+}
+
+.study-audio-dock-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 160px;
+}
+
+.study-audio-badge {
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--gold);
+}
+
+.study-audio-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.study-audio-dock-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.study-audio-rate-sel {
+  width: auto !important;
+  min-width: 72px;
+  padding: 4px 8px !important;
+  font-size: 12px !important;
+  font-weight: 800;
+  border-radius: 8px;
+}
+
+/* Seletor Dicionário vs Tradutor no Léxico */
+.lex-mode-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 12px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.lex-mode-btn {
+  padding: 9px 12px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text-muted);
+  text-align: center;
+  transition: background 0.16s, color 0.16s, box-shadow 0.16s;
+}
+
+.lex-mode-btn.active {
+  background: linear-gradient(135deg, var(--primary), #4f46e5);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+}
+
+/* Barra Integrada de Controle de Áudio no Léxico */
+.lex-voice-control-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.lex-voice-status {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.lex-voice-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* Tradutor Bíblico Trilíngue & Interlinear */
+.trans-workbench-card {
+  margin-bottom: 14px;
+}
+
+.trans-lang-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: end;
+  margin-bottom: 12px;
+}
+
+@media (max-width: 560px) {
+  .trans-lang-bar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .trans-swap-btn {
+    justify-self: center;
+    transform: rotate(90deg);
+  }
+}
+
+.trans-lang-col {
+  min-width: 0;
+}
+
+.trans-swap-btn {
+  height: 42px;
+  min-width: 42px;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.trans-action-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.trans-result-card {
+  border-color: var(--gold);
+}
+
+.trans-output-hero {
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  font-size: calc(24px * var(--ui-scale, 1));
+  font-weight: 800;
+  line-height: 1.45;
+  color: var(--gold);
+  font-family: "SBL Hebrew", "Ezra SIL", "Times New Roman", "Segoe UI", serif;
+  word-break: break-word;
+}
+
+.trans-interlinear-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+
+.trans-interlinear-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.trans-interlinear-table th,
+.trans-interlinear-table td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.trans-interlinear-table th {
+  background: var(--surface-2);
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.trans-orig-cell {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--gold);
+  font-family: "SBL Hebrew", "Ezra SIL", "Times New Roman", serif;
+  white-space: nowrap;
+}
+
+.trans-history-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.trans-history-item {
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  transition: border-color 0.15s;
+}
+
+.trans-history-item:hover {
+  border-color: var(--gold);
+}
+
+/* Resultados de Busca no Atlas HD */
+.atlas-search-results {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px dashed var(--border-strong);
 }
 
 
