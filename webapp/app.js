@@ -2347,10 +2347,32 @@ PADRÃO DE EXCELÊNCIA OBRIGATÓRIO NA RESPOSTA (NÍVEL EXEGESE DE SEMINÁRIO & 
 4. HONESTIDADE TEOLÓGICA: Quando houver nuances ou visões legítimas diferentes entre comentaristas sérios, apresente-as com equilíbrio e fidelidade ao texto canônico. Nunca invente versículos inexistentes.`;
   }
 
-  async function callGeminiChatWithCascade(chatMessages, systemInstruction, preferredModel, apiKey) {
-    const verifiedModels = [
-      'gemini-3.5-flash-lite',
+  let _theologianAbortCtrl = null;
+  let _theologianTimerInterval = null;
+
+  function stopTheologianGeneration() {
+    if (_theologianAbortCtrl) {
+      try { _theologianAbortCtrl.abort(); } catch (_) {}
+      _theologianAbortCtrl = null;
+    }
+    if (_theologianTimerInterval) {
+      clearInterval(_theologianTimerInterval);
+      _theologianTimerInterval = null;
+    }
+  }
+
+  async function callGeminiChatWithCascade(
+    chatMessages,
+    systemInstruction,
+    preferredModel,
+    apiKey,
+    { onStatus = null, onChunk = null, abortSignal = null } = {}
+  ) {
+    // Ordem priorizada por velocidade de 1º token (TTFT) e estabilidade comprovada
+    const fastModels = [
       'gemini-3.1-flash-lite-preview',
+      'gemini-2.5-flash',
+      'gemini-3.5-flash-lite',
       'gemini-3.8-flash',
       'gemini-3.1-pro-preview',
     ];
@@ -2362,58 +2384,142 @@ PADRÃO DE EXCELÊNCIA OBRIGATÓRIO NA RESPOSTA (NÍVEL EXEGESE DE SEMINÁRIO & 
 
     const avail = getAvailableGeminiModels();
     const otherDiscovered = Object.keys(avail)
-      .filter((m) => !verifiedModels.includes(m) && !isGeminiModelBlacklisted(m))
+      .filter((m) => !fastModels.includes(m) && !isGeminiModelBlacklisted(m))
       .sort((a, b) => scoreGeminiModel(b) - scoreGeminiModel(a));
 
-    const pool = [cleanPref, ...verifiedModels, ...otherDiscovered];
+    const pool = [cleanPref, ...fastModels, ...otherDiscovered];
     const candidateSet = new Set();
     const uniqueCandidates = [];
     pool.forEach((m) => {
       const clean = (m || '').replace(/^models\//, '').trim();
-      if (clean && !isGeminiModelBlacklisted(clean) && !candidateSet.has(clean) && uniqueCandidates.length < 5) {
+      if (clean && !isGeminiModelBlacklisted(clean) && !candidateSet.has(clean) && uniqueCandidates.length < 4) {
         candidateSet.add(clean);
         uniqueCandidates.push(clean);
       }
     });
 
-    const contents = chatMessages.slice(-12).map((m) => ({
+    const contents = chatMessages.slice(-10).map((m) => ({
       role: m.role === 'assistant' ? 'model' : 'user',
       parts: [{ text: String(m.text || '') }],
     }));
 
+    const depth = state.aiMemory?.depthMode || 'profundo';
+    const maxTokens = depth === 'objetivo' ? 2048 : depth === 'academico' ? 6144 : 4096;
+
     let lastErrorMsg = '';
 
     for (let i = 0; i < uniqueCandidates.length; i++) {
+      if (abortSignal?.aborted) {
+        return { success: false, aborted: true, error: 'Geração interrompida pelo usuário.' };
+      }
+
       const model = uniqueCandidates[i];
+      if (onStatus) {
+        onStatus(`Conectando em ${model} (streaming em tempo real)...`, model);
+      }
+
+      // Timeout rápido de 9s para o PRIMEIRO BYTE (se o modelo travar ou estiver lento, salta rápido!)
+      const localCtrl = new AbortController();
+      let timedOut = false;
+      const firstByteTimer = setTimeout(() => {
+        timedOut = true;
+        try { localCtrl.abort(); } catch (_) {}
+      }, 9500);
+
+      const onExternalAbort = () => {
+        try { localCtrl.abort(); } catch (_) {}
+      };
+      if (abortSignal) {
+        abortSignal.addEventListener('abort', onExternalAbort, { once: true });
+      }
+
       try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const streamUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
         const payload = {
           systemInstruction: {
             parts: [{ text: systemInstruction }],
           },
           contents,
           generationConfig: {
-            temperature: 0.45,
-            maxOutputTokens: 8192,
+            temperature: 0.42,
+            maxOutputTokens: maxTokens,
           },
         };
 
-        const res = await fetchGeminiWithRetry(
-          url,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-          },
-          0,
-          38000 // Timeout generoso de 38s para respostas teológicas extensas e profundas
-        );
+        const res = await fetch(streamUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: localCtrl.signal,
+        });
 
-        if (res.ok) {
+        clearTimeout(firstByteTimer);
+
+        if (res.ok && res.body && typeof res.body.getReader === 'function') {
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder('utf-8');
+          let buffer = '';
+          let fullText = '';
+
+          if (onStatus) {
+            onStatus(`✨ Transmitindo ao vivo via ${model}...`, model);
+          }
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split('\n');
+            buffer = lines.pop() || '';
+
+            for (const rawLine of lines) {
+              const line = rawLine.trim();
+              if (!line.startsWith('data:')) continue;
+              const jsonStr = line.slice(5).trim();
+              if (!jsonStr || jsonStr === '[DONE]') continue;
+              try {
+                const chunkObj = JSON.parse(jsonStr);
+                const parts = chunkObj?.candidates?.[0]?.content?.parts || [];
+                const delta = parts.map((p) => p.text || '').join('');
+                if (delta) {
+                  fullText += delta;
+                  if (onChunk) onChunk(fullText, model);
+                }
+              } catch (_) {}
+            }
+          }
+
+          // Processa eventual resíduo no buffer
+          if (buffer.trim().startsWith('data:')) {
+            try {
+              const chunkObj = JSON.parse(buffer.trim().slice(5).trim());
+              const parts = chunkObj?.candidates?.[0]?.content?.parts || [];
+              const delta = parts.map((p) => p.text || '').join('');
+              if (delta) {
+                fullText += delta;
+                if (onChunk) onChunk(fullText, model);
+              }
+            } catch (_) {}
+          }
+
+          fullText = fullText.trim();
+          if (fullText) {
+            if (state.settings.geminiModel !== model) {
+              state.settings.geminiModel = model;
+              writeStore(KEYS.SETTINGS, state.settings);
+            }
+            return { success: true, text: fullText, usedModel: model };
+          }
+        } else if (res.ok) {
+          // Fallback caso o ambiente não exponha ReadableStream
           const data = await res.json();
-          const parts = data?.candidates?.[0]?.content?.parts || [];
-          const txt = parts.map((p) => p.text || '').join('').trim();
+          const arr = Array.isArray(data) ? data : [data];
+          const txt = arr
+            .map((item) => (item?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join(''))
+            .join('')
+            .trim();
           if (txt) {
+            if (onChunk) onChunk(txt, model);
             if (state.settings.geminiModel !== model) {
               state.settings.geminiModel = model;
               writeStore(KEYS.SETTINGS, state.settings);
@@ -2423,7 +2529,7 @@ PADRÃO DE EXCELÊNCIA OBRIGATÓRIO NA RESPOSTA (NÍVEL EXEGESE DE SEMINÁRIO & 
         } else {
           const errData = await res.json().catch(() => ({}));
           lastErrorMsg = errData?.error?.message || `HTTP ${res.status}`;
-          console.warn(`[Teólogo IA Cascade] ${model} retornou ${res.status}: ${lastErrorMsg}`);
+          console.warn(`[Teólogo IA Stream] ${model} retornou ${res.status}: ${lastErrorMsg}`);
           if (res.status === 404 || res.status === 400 || (res.status === 429 && lastErrorMsg.includes('limit: 0'))) {
             _runtimeBlacklistedModels.add(model);
             if (state.settings.geminiDiscoveredModels?.[model]) {
@@ -2433,8 +2539,18 @@ PADRÃO DE EXCELÊNCIA OBRIGATÓRIO NA RESPOSTA (NÍVEL EXEGESE DE SEMINÁRIO & 
           }
         }
       } catch (err) {
-        lastErrorMsg = err.message || String(err);
-        console.warn(`[Teólogo IA Cascade] Falha em ${model}:`, err);
+        clearTimeout(firstByteTimer);
+        if (abortSignal?.aborted) {
+          return { success: false, aborted: true, error: 'Geração interrompida pelo usuário.' };
+        }
+        lastErrorMsg = timedOut
+          ? `${model} excedeu 9,5s sem iniciar resposta — alternando para modelo mais rápido...`
+          : err.message || String(err);
+        console.warn(`[Teólogo IA Stream] Falha em ${model}:`, lastErrorMsg);
+      } finally {
+        if (abortSignal) {
+          abortSignal.removeEventListener('abort', onExternalAbort);
+        }
       }
     }
 
@@ -2700,7 +2816,7 @@ Retorne ESTRITAMENTE um JSON válido:
     return sess;
   }
 
-  async function sendTheologianMessage(rawPrompt, { autoSend = true } = {}) {
+  async function sendTheologianMessage(rawPrompt, { reuseLastUserMsg = false } = {}) {
     const question = String(rawPrompt || '').trim();
     if (!question || state.theologian.isSending) return;
 
@@ -2714,32 +2830,49 @@ Retorne ESTRITAMENTE um JSON válido:
     }
 
     const sess = getOrCreateActiveTheologianSession();
-    if (sess.messages.length === 0) {
-      sess.title = question.slice(0, 62) + (question.length > 62 ? '...' : '');
+    if (!reuseLastUserMsg) {
+      if (sess.messages.length === 0) {
+        sess.title = question.slice(0, 62) + (question.length > 62 ? '...' : '');
+      }
+      sess.messages.push({
+        id: uuid(),
+        role: 'user',
+        text: question,
+        timestamp: new Date().toISOString(),
+      });
     }
 
-    const userMsg = {
-      id: uuid(),
-      role: 'user',
-      text: question,
-      timestamp: new Date().toISOString(),
-    };
-    sess.messages.push(userMsg);
     sess.updatedAt = new Date().toISOString();
     state.theologian.draftInput = '';
     state.theologian.isSending = true;
+    state.theologian.streamingText = '';
+    state.theologian.streamingModel = '';
 
     // 1. Consulta RAG na Memória Autodidata & Acervo de Sermões
     const rag = retrieveRelevantKnowledge(question);
     const totalContextItems = rag.cards.length + rag.sermons.length;
     state.theologian.thinkingStatus =
       totalContextItems > 0
-        ? `Consultando ${rag.cards.length} memória(s) autodidata(s) e ${rag.sermons.length} sermão(ões) do acervo • Redigindo exegese...`
-        : 'Analisando originais bíblicos (Hebraico/Grego), contexto histórico e referências cruzadas...';
+        ? `Consultando ${rag.cards.length} memória(s) e ${rag.sermons.length} sermão(ões) • Iniciando streaming...`
+        : 'Conectando ao motor Gemini em tempo real...';
 
     saveTheologianSessions();
     if (state.tab === 'theologian') renderMain();
     scrollTheologianToBottom();
+
+    stopTheologianGeneration();
+    _theologianAbortCtrl = new AbortController();
+    const startTs = performance.now();
+    let streamRaf = null;
+    let latestStreamText = '';
+
+    // Relógio ao vivo enquanto aguarda o primeiro token
+    _theologianTimerInterval = setInterval(() => {
+      const el = document.getElementById('theo-elapsed-sec');
+      if (el) {
+        el.textContent = `${((performance.now() - startTs) / 1000).toFixed(1)}s`;
+      }
+    }, 200);
 
     try {
       const systemInstruction = buildTheologianSystemPrompt(rag);
@@ -2747,15 +2880,51 @@ Retorne ESTRITAMENTE um JSON válido:
         sess.messages,
         systemInstruction,
         state.settings.geminiModel,
-        apiKey
+        apiKey,
+        {
+          abortSignal: _theologianAbortCtrl.signal,
+          onStatus: (statusTxt, activeMod) => {
+            state.theologian.thinkingStatus = statusTxt;
+            if (activeMod) state.theologian.streamingModel = activeMod;
+            const stEl = document.getElementById('theo-thinking-status');
+            if (stEl) stEl.textContent = statusTxt;
+          },
+          onChunk: (accumText, activeMod) => {
+            latestStreamText = accumText;
+            state.theologian.streamingText = accumText;
+            state.theologian.streamingModel = activeMod;
+            if (!streamRaf) {
+              streamRaf = requestAnimationFrame(() => {
+                streamRaf = null;
+                const liveCard = document.getElementById('theo-live-stream-card');
+                const liveBody = document.getElementById('theo-stream-body');
+                const liveModBadge = document.getElementById('theo-stream-model');
+                const thinkCard = document.getElementById('theo-thinking-card');
+                if (thinkCard) thinkCard.style.display = 'none';
+                if (liveCard) liveCard.classList.remove('hidden');
+                if (liveModBadge && activeMod) liveModBadge.textContent = `✨ ${activeMod} • ao vivo`;
+                if (liveBody) {
+                  liveBody.innerHTML = renderTheologyMarkdown(latestStreamText) + '<span class="theo-stream-cursor"></span>';
+                }
+                const feed = document.getElementById('theo-chat-feed');
+                if (feed && feed.scrollHeight - feed.scrollTop - feed.clientHeight < 220) {
+                  feed.scrollTop = feed.scrollHeight;
+                }
+              });
+            }
+          },
+        }
       );
 
-      if (res.success && res.text) {
+      const finalText = (res.success && res.text ? res.text : latestStreamText || '').trim();
+      const usedMod = res.usedModel || state.theologian.streamingModel || sanitizeActiveGeminiModel();
+
+      if (finalText) {
         const assistantMsg = {
           id: uuid(),
           role: 'assistant',
-          text: res.text,
-          model: res.usedModel,
+          text: finalText + (res.aborted ? '\n\n*(Geração interrompida manualmente pelo usuário.)*' : ''),
+          model: usedMod,
           memoryUsedCount: rag.cards.length,
           sermonsUsedCount: rag.sermons.length,
           learnedCardId: null,
@@ -2771,8 +2940,8 @@ Retorne ESTRITAMENTE um JSON válido:
         saveTheologianSessions();
 
         // Auto-aprendizado contínuo em segundo plano (sem travar a leitura do usuário)
-        if (state.aiMemory.autoLearn && res.text.length >= 220) {
-          distillAndStoreKnowledge(question, res.text, apiKey, { silent: true }).then((card) => {
+        if (!res.aborted && state.aiMemory.autoLearn && finalText.length >= 220) {
+          distillAndStoreKnowledge(question, finalText, apiKey, { silent: true }).then((card) => {
             if (card) {
               assistantMsg.learnedCardId = card.id;
               saveTheologianSessions();
@@ -2782,28 +2951,44 @@ Retorne ESTRITAMENTE um JSON válido:
             }
           });
         }
-      } else {
+      } else if (!res.aborted) {
         sess.messages.push({
           id: uuid(),
           role: 'assistant',
           isError: true,
-          text: `⚠️ **Não foi possível concluir a consulta na Google AI.**\n\nMotivo técnico: \`${res.error || 'Falha de conectividade ou chave inválida'}\`\n\nVerifique sua chave de API clicando no botão **⚙ Motor IA** no topo ou tente novamente em instantes.`,
+          text: `⚠️ **Não foi possível concluir a consulta na Google AI.**\n\nMotivo técnico: \`${res.error || 'Falha de conectividade ou chave inválida'}\`\n\nClique em **✨ ${sanitizeActiveGeminiModel()}** no topo para testar sua chave ou clique em **⚡ Responder Agora** abaixo.`,
           timestamp: new Date().toISOString(),
         });
         saveTheologianSessions();
       }
     } catch (err) {
-      sess.messages.push({
-        id: uuid(),
-        role: 'assistant',
-        isError: true,
-        text: `⚠️ **Erro inesperado na consulta:** \`${err.message || String(err)}\``,
-        timestamp: new Date().toISOString(),
-      });
+      if (latestStreamText.trim()) {
+        sess.messages.push({
+          id: uuid(),
+          role: 'assistant',
+          text: latestStreamText.trim(),
+          model: state.theologian.streamingModel || sanitizeActiveGeminiModel(),
+          memoryUsedCount: rag.cards.length,
+          sermonsUsedCount: rag.sermons.length,
+          timestamp: new Date().toISOString(),
+        });
+      } else {
+        sess.messages.push({
+          id: uuid(),
+          role: 'assistant',
+          isError: true,
+          text: `⚠️ **Erro inesperado na consulta:** \`${err.message || String(err)}\``,
+          timestamp: new Date().toISOString(),
+        });
+      }
       saveTheologianSessions();
     } finally {
+      if (streamRaf) cancelAnimationFrame(streamRaf);
+      stopTheologianGeneration();
       state.theologian.isSending = false;
       state.theologian.thinkingStatus = '';
+      state.theologian.streamingText = '';
+      state.theologian.streamingModel = '';
       if (state.tab === 'theologian') renderMain();
       scrollTheologianToBottom();
     }
@@ -7537,12 +7722,35 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
               }).join('')}
 
               ${state.theologian.isSending ? `
-                <div class="theo-thinking-card">
-                  <div class="spinner" style="width:24px;height:24px;border-width:3px;flex-shrink:0;"></div>
-                  <div>
-                    <div style="font-weight:800;font-size:13.5px;color:var(--gold);">Teólogo IA elaborando resposta exegética profunda...</div>
-                    <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">${esc(state.theologian.thinkingStatus || 'Consultando originais, referências cruzadas e Memória Autodidata...')}</div>
+                <!-- Card de Transmissão Ao Vivo (Streaming SSE) -->
+                <article id="theo-live-stream-card" class="theo-msg theo-msg-assistant ${state.theologian.streamingText ? '' : 'hidden'}">
+                  <div class="theo-assistant-head">
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                      <span class="theo-ai-avatar">🧠</span>
+                      <strong style="font-size:13.5px;">Teólogo IA Autodidata</strong>
+                      <span id="theo-stream-model" class="tag tag-blue" style="font-size:11px;">✨ ${esc(state.theologian.streamingModel || activeModel)} • ao vivo</span>
+                    </div>
+                    <button class="btn btn-xs btn-danger" id="theo-stop-stream-btn">⏹ Parar</button>
                   </div>
+                  <div id="theo-stream-body" class="theo-markdown-body">
+                    ${state.theologian.streamingText ? renderTheologyMarkdown(state.theologian.streamingText) + '<span class="theo-stream-cursor"></span>' : ''}
+                  </div>
+                </article>
+
+                <div id="theo-thinking-card" class="theo-thinking-card" style="${state.theologian.streamingText ? 'display:none;' : ''}">
+                  <div class="spinner" style="width:24px;height:24px;border-width:3px;flex-shrink:0;"></div>
+                  <div style="min-width:0;flex:1;">
+                    <div style="font-weight:800;font-size:13.5px;color:var(--gold);">
+                      Teólogo IA iniciando transmissão ao vivo... <span id="theo-elapsed-sec" style="font-size:12px;opacity:0.85;">0.0s</span>
+                    </div>
+                    <div id="theo-thinking-status" style="font-size:12px;color:var(--text-muted);margin-top:2px;">${esc(state.theologian.thinkingStatus || 'Conectando ao modelo mais rápido da Google AI...')}</div>
+                  </div>
+                  <button class="btn btn-xs btn-danger" id="theo-cancel-wait-btn">⏹ Cancelar</button>
+                </div>
+              ` : sess.messages.length > 0 && sess.messages[sess.messages.length - 1].role === 'user' ? `
+                <div class="theo-pending-recovery">
+                  <span style="font-size:13px;color:var(--text-muted);">Esta mensagem foi interrompida antes da resposta.</span>
+                  <button class="btn btn-xs btn-purple" id="theo-retry-last-btn">⚡ Gerar Resposta Agora</button>
                 </div>
               ` : ''}
             </div>
@@ -7565,8 +7773,8 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
               placeholder="Pergunte qualquer tema bíblico, compare versículos ou peça uma exegese profunda (ex: diferença entre 'ao redor' em Sl 34:7 e 'em derredor' em 1 Pe 5:8)..."
               ${state.theologian.isSending ? 'disabled' : ''}
             >${esc(state.theologian.draftInput || '')}</textarea>
-            <button id="theo-send-btn" class="btn btn-purple theo-send-btn" ${state.theologian.isSending ? 'disabled' : ''}>
-              ${state.theologian.isSending ? '⏳' : 'Enviar ➤'}
+            <button id="theo-send-btn" class="btn ${state.theologian.isSending ? 'btn-danger' : 'btn-purple'} theo-send-btn">
+              ${state.theologian.isSending ? '⏹ Parar' : 'Enviar ➤'}
             </button>
           </div>
         </div>
@@ -7591,7 +7799,28 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
 
     const sendBtn = root.querySelector('#theo-send-btn');
     if (sendBtn) {
-      sendBtn.onclick = () => sendTheologianMessage(inputEl ? inputEl.value : state.theologian.draftInput);
+      sendBtn.onclick = () => {
+        if (state.theologian.isSending) {
+          stopTheologianGeneration();
+        } else {
+          sendTheologianMessage(inputEl ? inputEl.value : state.theologian.draftInput);
+        }
+      };
+    }
+
+    const stopStreamBtn = root.querySelector('#theo-stop-stream-btn');
+    if (stopStreamBtn) stopStreamBtn.onclick = stopTheologianGeneration;
+    const cancelWaitBtn = root.querySelector('#theo-cancel-wait-btn');
+    if (cancelWaitBtn) cancelWaitBtn.onclick = stopTheologianGeneration;
+
+    const retryLastBtn = root.querySelector('#theo-retry-last-btn');
+    if (retryLastBtn) {
+      retryLastBtn.onclick = () => {
+        const last = sess.messages[sess.messages.length - 1];
+        if (last && last.role === 'user') {
+          sendTheologianMessage(last.text, { reuseLastUserMsg: true });
+        }
+      };
     }
 
     root.querySelector('#theo-config-model-btn').onclick = () => {
