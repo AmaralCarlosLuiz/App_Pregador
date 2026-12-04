@@ -18,11 +18,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261204_10">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261204_11">
   <link rel="alternate icon" type="image/png" href="favicon.png">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
   <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="styles.css?v=20261204_10">
+  <link rel="stylesheet" href="styles.css?v=20261204_11">
 </head>
 
 <body class="theme-dark">
@@ -62,7 +62,7 @@
       <div class="sidebar-brand">
         <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
           <div class="brand-badge">
-            <span class="brand-icon" aria-hidden="true"><img src="favicon.svg?v=20261204_10" alt="Bússola Bíblica" class="brand-logo-img"></span>
+            <span class="brand-icon" aria-hidden="true"><img src="favicon.svg?v=20261204_11" alt="Bússola Bíblica" class="brand-logo-img"></span>
             <div>
               <div class="brand-title">Bússola <span class="gold-pill">BÍBLICA</span></div>
               <div class="brand-sub">Sistema de Exegese &amp; Púlpito</div>
@@ -73,9 +73,6 @@
             ◀
           </button>
         </div>
-        <button id="sidebar-new-sermon-btn" class="btn btn-primary btn-block">
-          <span>＋</span> Novo Sermão
-        </button>
       </div>
 
       <nav class="sidebar-nav" id="sidebar-nav"></nav>
@@ -108,7 +105,7 @@
       <!-- Mobile Top Bar -->
       <header id="mobile-topbar" class="mobile-topbar">
         <div class="topbar-left">
-          <span class="topbar-logo"><img src="favicon.svg?v=20261204_10" alt="Bússola Bíblica" class="topbar-logo-img"></span>
+          <span class="topbar-logo"><img src="favicon.svg?v=20261204_11" alt="Bússola Bíblica" class="topbar-logo-img"></span>
           <span class="topbar-title" id="topbar-title">Bússola Bíblica</span>
         </div>
         <div class="topbar-actions">
@@ -165,15 +162,15 @@
         }
       });
       window.addEventListener('load', function () {
-        navigator.serviceWorker.register('sw.js?v=20261204_10').then(function (reg) {
+        navigator.serviceWorker.register('sw.js?v=20261204_11').then(function (reg) {
           try { reg.update(); } catch (_) { }
         }).catch(function () { });
       });
     }
   </script>
-  <script src="sourceProtection.js?v=20261204_10" defer></script>
-  <script src="biblicalStudy.js?v=20261204_10" defer></script>
-  <script src="app.js?v=20261204_10" defer></script>
+  <script src="sourceProtection.js?v=20261204_11" defer></script>
+  <script src="biblicalStudy.js?v=20261204_11" defer></script>
+  <script src="app.js?v=20261204_11" defer></script>
 </body>
 
 </html>

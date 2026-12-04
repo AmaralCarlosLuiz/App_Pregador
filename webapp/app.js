@@ -9830,10 +9830,13 @@ Retorne ESTRITAMENTE um JSON válido sem nenhum caractere fora do bloco JSON:
       }
     });
 
-    document.getElementById('sidebar-new-sermon-btn').onclick = () => {
-      closeSidebarDrawer();
-      createNewSermonAndOpen();
-    };
+    const sidebarNewSermonBtn = document.getElementById('sidebar-new-sermon-btn');
+    if (sidebarNewSermonBtn) {
+      sidebarNewSermonBtn.onclick = () => {
+        closeSidebarDrawer();
+        createNewSermonAndOpen();
+      };
+    }
     document.getElementById('topbar-theme-btn').onclick = toggleTheme;
     const topbarLogout = document.getElementById('topbar-logout-btn');
     if (topbarLogout) topbarLogout.onclick = performLogout;
