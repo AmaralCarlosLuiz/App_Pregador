@@ -4621,6 +4621,16 @@ html[data-effective-mode="projector"] .atlas-dossier-card {
   line-height: 1;
 }
 
+.ctx-group-heading {
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: var(--gold);
+  margin: 4px 0 10px;
+  padding-left: 2px;
+}
+
 
 
 
