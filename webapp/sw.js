@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pregador-pro-web-v20261204_9';
+const CACHE_NAME = 'pregador-pro-web-v20261204_10';
 
 const SHELL_ASSETS = [
   './',
@@ -8,6 +8,7 @@ const SHELL_ASSETS = [
   'biblicalStudy.js',
   'app.js',
   'manifest.json',
+  'favicon.svg',
   'favicon.png',
   'apple-touch-icon.png',
   'assets/bussola_biblica_hero.jpg',
