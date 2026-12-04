@@ -10,12 +10,21 @@
   let _contextData = null;
 
   const studyState = {
+    lexMode: 'dictionary', // 'dictionary' | 'translator'
     lexLang: 'all', // 'all' | 'hebraico' | 'aramaico' | 'grego' | 'custom'
     lexQuery: '',
     lexExpanding: false,
     selectedLexId: null,
+    transSourceLang: 'pt', // 'pt' | 'hebraico' | 'aramaico' | 'grego' | 'auto'
+    transTargetLang: 'hebraico', // 'hebraico' | 'aramaico' | 'grego' | 'pt'
+    transInput: '',
+    transLoading: false,
+    transResult: null,
     atlasMapId: 'jesus',
     atlasPinId: 'jerusalem',
+    atlasCustomPlaceId: null, // quando exibindo um local pesquisado por IA/GPS fora dos pinos fixos
+    atlasQuery: '',
+    atlasSearching: false,
     atlasZoom: 1,
     atlasViewMode: 'vector', // 'vector' | 'satellite'
     pauloRoutes: { r1: true, r2: true, r3: true, r4: true },
@@ -23,6 +32,43 @@
     convUnitId: 'talento',
     convQty: 5,
   };
+
+  let _studyAudioSyncBound = false;
+  function ensureAudioBarSync() {
+    if (_studyAudioSyncBound) return;
+    _studyAudioSyncBound = true;
+    window.addEventListener('pregador:study-audio-change', (ev) => {
+      const bar = document.getElementById('lex-inline-audio-bar');
+      if (!bar) return;
+      const d = ev.detail || {};
+      const statusEl = bar.querySelector('#lex-audio-status-txt');
+      const pauseBtn = bar.querySelector('#lex-audio-pause-btn');
+      const stopBtn = bar.querySelector('#lex-audio-stop-btn');
+      const rateSel = bar.querySelector('#lex-audio-rate-sel');
+      const isActive = d.status && d.status !== 'idle';
+      const isLoading = d.status === 'loading';
+      const isPaused = d.status === 'paused';
+      if (statusEl) {
+        statusEl.textContent = isLoading
+          ? `⏳ Gerando áudio: ${d.title || ''}...`
+          : isPaused
+          ? `⏸ Pausado: ${d.title || ''}`
+          : isActive
+          ? `🔊 Tocando: ${d.title || ''}`
+          : '🎙️ Pronto • Selecione Pronúncia ou Ouvir Exegese abaixo';
+      }
+      if (pauseBtn) {
+        pauseBtn.disabled = !isActive || isLoading;
+        pauseBtn.textContent = isPaused ? '▶ Retomar' : '⏸ Pausar';
+        pauseBtn.className = `btn btn-xs ${isPaused ? 'btn-emerald' : 'btn-gold'}`;
+      }
+      if (stopBtn) stopBtn.disabled = !isActive;
+      if (rateSel && d.rate) {
+        const matchOpt = Array.from(rateSel.options).find((o) => Math.abs(Number(o.value) - Number(d.rate)) < 0.04);
+        if (matchOpt) rateSel.value = matchOpt.value;
+      }
+    });
+  }
 
   async function ensureLexiconLoaded() {
     if (Array.isArray(_lexiconBase)) return _lexiconBase;
@@ -888,6 +934,510 @@
     return { label: 'Grego Koiné (NT)', short: 'Grego Koiné', dir: 'ltr', badgeCls: 'lex-badge-gre', flag: '🇬🇷' };
   }
 
+  function renderInlineAudioBarHtml(host) {
+    const esc = host.esc;
+    const audioSt = host.getStudyAudioState ? host.getStudyAudioState() : { status: 'idle', rate: 1.0, voiceGender: 'male', title: '' };
+    const isActive = audioSt.status && audioSt.status !== 'idle';
+    const isLoading = audioSt.status === 'loading';
+    const isPaused = audioSt.status === 'paused';
+    const rate = Number(audioSt.rate || 1.0);
+    const isMale = audioSt.voiceGender !== 'female';
+    const rates = [0.75, 0.85, 1.0, 1.15, 1.25, 1.5, 1.75, 2.0];
+
+    const statusTxt = isLoading
+      ? `⏳ Gerando áudio: ${audioSt.title || ''}...`
+      : isPaused
+      ? `⏸ Pausado: ${audioSt.title || ''}`
+      : isActive
+      ? `🔊 Tocando: ${audioSt.title || ''}`
+      : '🎙️ Pronto • Clique em Pronúncia ou Ouvir Exegese nos cartões';
+
+    return `
+      <div class="lex-voice-control-bar" id="lex-inline-audio-bar">
+        <div class="lex-voice-status" id="lex-audio-status-txt">${esc(statusTxt)}</div>
+        <div class="lex-voice-actions">
+          <div style="display:flex;align-items:center;gap:4px;">
+            <button class="chip ${isMale ? 'active' : ''}" id="lex-voice-male" style="padding:4px 9px;font-size:11.5px;">👨 Masc.</button>
+            <button class="chip ${!isMale ? 'active' : ''}" id="lex-voice-female" style="padding:4px 9px;font-size:11.5px;">👩 Fem.</button>
+          </div>
+          <label style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;color:var(--text-muted);">
+            ⚡ Vel.:
+            <select id="lex-audio-rate-sel" class="select-field study-audio-rate-sel" aria-label="Velocidade do áudio do léxico">
+              ${rates.map((r) => `<option value="${r.toFixed(2)}" ${Math.abs(rate - r) < 0.04 ? 'selected' : ''}>${r.toFixed(r === 1 || r === 1.5 || r === 2 ? 1 : 2)}x</option>`).join('')}
+            </select>
+          </label>
+          <button class="btn btn-xs ${isPaused ? 'btn-emerald' : 'btn-gold'}" id="lex-audio-pause-btn" ${(!isActive || isLoading) ? 'disabled' : ''}>
+            ${isPaused ? '▶ Retomar' : '⏸ Pausar'}
+          </button>
+          <button class="btn btn-xs btn-danger" id="lex-audio-stop-btn" ${!isActive ? 'disabled' : ''}>
+            ⏹ Parar
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  function bindInlineAudioBar(container, host) {
+    ensureAudioBarSync();
+    const pauseBtn = container.querySelector('#lex-audio-pause-btn');
+    const stopBtn = container.querySelector('#lex-audio-stop-btn');
+    const rateSel = container.querySelector('#lex-audio-rate-sel');
+    const maleBtn = container.querySelector('#lex-voice-male');
+    const femBtn = container.querySelector('#lex-voice-female');
+
+    if (pauseBtn) pauseBtn.onclick = () => host.pauseResumeStudyAudio?.();
+    if (stopBtn) stopBtn.onclick = () => host.stopStudyAudio?.();
+    if (rateSel) rateSel.onchange = (e) => host.setStudyAudioRate?.(Number(e.target.value));
+    if (maleBtn) maleBtn.onclick = () => { host.setVoiceGender?.('male'); renderLexiconView(container, host); };
+    if (femBtn) femBtn.onclick = () => { host.setVoiceGender?.('female'); renderLexiconView(container, host); };
+  }
+
+  function langNameFull(code) {
+    if (code === 'hebraico') return 'Hebraico Bíblico (AT)';
+    if (code === 'aramaico') return 'Aramaico Bíblico (AT/NT)';
+    if (code === 'grego') return 'Grego Koiné (NT)';
+    if (code === 'pt') return 'Português (BR)';
+    return 'Detectar Automaticamente';
+  }
+
+  function langShortBadge(code) {
+    if (code === 'hebraico') return '🇮🇱 Hebraico Bíblico';
+    if (code === 'aramaico') return '🏛️ Aramaico Bíblico';
+    if (code === 'grego') return '🇬🇷 Grego Koiné';
+    if (code === 'pt') return '🇧🇷 Português';
+    return '✨ Auto-Detectar';
+  }
+
+  async function runBiblicalTranslation(container, host) {
+    const raw = (studyState.transInput || '').trim();
+    if (!raw) {
+      host.showToast('Digite uma palavra, frase ou versículo para traduzir.', 'info');
+      return;
+    }
+
+    const src = studyState.transSourceLang || 'pt';
+    let dst = studyState.transTargetLang || 'hebraico';
+    if (src === dst && src !== 'auto') {
+      dst = src === 'pt' ? 'hebraico' : 'pt';
+      studyState.transTargetLang = dst;
+    }
+
+    studyState.transLoading = true;
+    renderLexiconView(container, host);
+
+    const apiKey = host.getGeminiKey();
+    const allEntries = getMergedLexicon(host);
+
+    // Contingência offline / sem chave API usando base local de verbetes
+    if (!apiKey || !navigator.onLine) {
+      const normRaw = host.normalizeForRag(raw);
+      const words = normRaw.split(/\s+/).filter((w) => w.length >= 2);
+      const hits = allEntries.filter((e) => {
+        const hay = host.normalizeForRag(`${e.original} ${e.transliteration} ${e.portuguese} ${e.strong}`);
+        return hay.includes(normRaw) || words.some((w) => hay.includes(w));
+      }).slice(0, 6);
+
+      studyState.transLoading = false;
+      if (hits.length > 0) {
+        const targetIsOrig = dst !== 'pt';
+        const filteredHits = targetIsOrig ? hits.filter((h) => h.language === dst) : hits;
+        const usedHits = filteredHits.length ? filteredHits : hits;
+        studyState.transResult = {
+          id: `tr-off-${Date.now()}`,
+          sourceText: raw,
+          sourceLang: src,
+          targetLang: targetIsOrig ? (usedHits[0].language || dst) : 'pt',
+          translatedText: targetIsOrig ? usedHits.map((h) => h.original).join(' • ') : usedHits.map((h) => h.portuguese).join(' | '),
+          transliteration: usedHits.map((h) => h.transliteration).join(' • '),
+          phonetic: usedHits.map((h) => h.phonetic || h.transliteration).join(' • '),
+          literalTranslation: usedHits.map((h) => `${h.transliteration} = ${h.portuguese}`).join('; '),
+          interlinear: usedHits.map((h) => ({
+            original: h.original,
+            transliteration: h.transliteration,
+            strong: h.strong,
+            morphology: h.morphology || h.root || '-',
+            meaning: h.portuguese,
+          })),
+          exegeticalNote: 'Resultado montado em modo offline a partir dos seus verbetes verificados. Conecte sua chave Gemini Pro online para traduzir frases completas e versículos inteiros com análise gramatical.',
+          verses: Array.from(new Set(usedHits.flatMap((h) => h.verses || []))).slice(0, 5),
+          isOffline: true,
+          createdAt: new Date().toISOString(),
+        };
+        host.showToast('Tradução gerada em modo offline (base local).', 'info');
+      } else {
+        host.showToast('Configure sua chave Gemini Pro online para traduzir textos livres nos idiomas bíblicos.', 'warning');
+      }
+      renderLexiconView(container, host);
+      return;
+    }
+
+    const prompt = `Você é um Doutor em Linguística Bíblica e Tradutor Exegético especialista em Hebraico Bíblico (AT - Texto Massorético com niqqud), Aramaico Bíblico (Daniel/Esdras/NT) e Grego Koiné (NT - NA28/TR com acentos politônicos).
+Traduza o texto abaixo com máximo rigor filológico e teológico:
+- Idioma de Origem: ${langNameFull(src)}
+- Idioma de Destino: ${langNameFull(dst)}
+- Texto: """${raw}"""
+
+Retorne ESTRITAMENTE um JSON válido:
+{
+  "detectedSourceLang": "pt | hebraico | aramaico | grego",
+  "targetLang": "${dst}",
+  "translatedText": "tradução principal exata (se Hebraico/Aramaico inclua sinais vocálicos niqqud; se Grego Koiné inclua acentos politônicos)",
+  "transliteration": "transliteração acadêmica completa do texto no idioma bíblico",
+  "phonetic": "guia simples de pronúncia falada em português para leitura em púlpito",
+  "literalTranslation": "tradução literal/interlinear fiel em português",
+  "interlinear": [
+    {
+      "original": "palavra no idioma bíblico",
+      "transliteration": "transliteração",
+      "strong": "Hxxxx ou Gxxxx",
+      "morphology": "classe gramatical, raiz/binyan ou tempo/voz/caso",
+      "meaning": "sentido exato em português"
+    }
+  ],
+  "exegeticalNote": "explicação teológica, gramatical e cultural clara sobre as nuances desta tradução (2 a 4 frases)",
+  "verses": ["Referência bíblica relacionada 1", "Referência 2"]
+}`;
+
+    try {
+      const res = await host.callGeminiJson(prompt);
+      if (res && res.success && res.data && res.data.translatedText) {
+        const d = res.data;
+        const resultObj = {
+          id: `tr-${Date.now()}`,
+          sourceText: raw,
+          sourceLang: d.detectedSourceLang || src,
+          targetLang: d.targetLang || dst,
+          translatedText: String(d.translatedText),
+          transliteration: String(d.transliteration || ''),
+          phonetic: String(d.phonetic || ''),
+          literalTranslation: String(d.literalTranslation || ''),
+          interlinear: Array.isArray(d.interlinear) ? d.interlinear.slice(0, 18) : [],
+          exegeticalNote: String(d.exegeticalNote || ''),
+          verses: Array.isArray(d.verses) ? d.verses.slice(0, 6) : [],
+          isOffline: false,
+          createdAt: new Date().toISOString(),
+        };
+        studyState.transResult = resultObj;
+        host.addTranslatorHistory?.(resultObj);
+        host.showToast('🌐 Tradução bíblica exegética concluída!', 'success');
+      } else {
+        host.showToast(`Não foi possível traduzir agora: ${res?.error || 'tente novamente'}`, 'warning');
+      }
+    } catch (e) {
+      host.showToast(`Erro na tradução bíblica: ${e.message}`, 'error');
+    } finally {
+      studyState.transLoading = false;
+      renderLexiconView(container, host);
+    }
+  }
+
+  function renderTranslatorPanelHtml(host) {
+    const esc = host.esc;
+    const res = studyState.transResult;
+    const history = host.getTranslatorHistory ? host.getTranslatorHistory() : [];
+    const targetDir = (res?.targetLang === 'hebraico' || res?.targetLang === 'aramaico') ? 'rtl' : 'ltr';
+    const targetIsBiblical = res && res.targetLang !== 'pt';
+
+    const quickExamples = [
+      { label: 'O Senhor é o meu pastor', src: 'pt', dst: 'hebraico', txt: 'O Senhor é o meu pastor, nada me faltará.' },
+      { label: 'No princípio era o Verbo', src: 'pt', dst: 'grego', txt: 'No princípio era o Verbo, e o Verbo estava com Deus.' },
+      { label: 'Abba, Pai (Aramaico)', src: 'pt', dst: 'aramaico', txt: 'Pai querido, seja feita a tua vontade.' },
+      { label: 'בְּרֵאשִׁית בָּרָא אֱלֹהִים', src: 'hebraico', dst: 'pt', txt: 'בְּרֵאשִׁית בָּרָא אֱלֹהִים אֵת הַשָּׁמַיִם וְאֵת הָאָרֶץ' },
+      { label: 'Ἐν ἀρχῇ ἦν ὁ λόγος', src: 'grego', dst: 'pt', txt: 'Ἐν ἀρχῇ ἦν ὁ λόγος' },
+      { label: 'טַלִיתָא קוּמִי (Talita cumi)', src: 'aramaico', dst: 'pt', txt: 'טַלִיתָא קוּמִי' },
+    ];
+
+    return `
+      <div class="card trans-workbench-card">
+        <div class="trans-lang-bar">
+          <div class="trans-lang-col">
+            <label class="editor-section-label" style="margin-bottom:4px;">Idioma de Origem</label>
+            <select id="trans-src-sel" class="select-field">
+              <option value="pt" ${studyState.transSourceLang === 'pt' ? 'selected' : ''}>🇧🇷 Português (BR)</option>
+              <option value="auto" ${studyState.transSourceLang === 'auto' ? 'selected' : ''}>✨ Detectar Automaticamente</option>
+              <option value="hebraico" ${studyState.transSourceLang === 'hebraico' ? 'selected' : ''}>🇮🇱 Hebraico Bíblico (AT)</option>
+              <option value="aramaico" ${studyState.transSourceLang === 'aramaico' ? 'selected' : ''}>🏛️ Aramaico Bíblico</option>
+              <option value="grego" ${studyState.transSourceLang === 'grego' ? 'selected' : ''}>🇬🇷 Grego Koiné (NT)</option>
+            </select>
+          </div>
+          <button class="btn btn-sm btn-outline trans-swap-btn" id="trans-swap-btn" title="Inverter idiomas de origem e destino">⇄</button>
+          <div class="trans-lang-col">
+            <label class="editor-section-label" style="margin-bottom:4px;">Traduzir Para</label>
+            <select id="trans-dst-sel" class="select-field">
+              <option value="hebraico" ${studyState.transTargetLang === 'hebraico' ? 'selected' : ''}>🇮🇱 Hebraico Bíblico (com Niqqud)</option>
+              <option value="aramaico" ${studyState.transTargetLang === 'aramaico' ? 'selected' : ''}>🏛️ Aramaico Bíblico (AT/NT)</option>
+              <option value="grego" ${studyState.transTargetLang === 'grego' ? 'selected' : ''}>🇬🇷 Grego Koiné (Politônico)</option>
+              <option value="pt" ${studyState.transTargetLang === 'pt' ? 'selected' : ''}>🇧🇷 Português (Exegético)</option>
+            </select>
+          </div>
+        </div>
+
+        <textarea id="trans-input-txt" class="textarea-field" rows="3" placeholder="Digite uma palavra, frase ou versículo em Português, Hebraico, Aramaico ou Grego Koiné...">${esc(studyState.transInput)}</textarea>
+
+        <div class="trans-action-row">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <button class="btn btn-purple" id="trans-run-btn" ${studyState.transLoading ? 'disabled' : ''}>
+              ${studyState.transLoading ? '⏳ Traduzindo & Analisando...' : '🌐 Traduzir com Rigor Exegético'}
+            </button>
+            ${studyState.transInput ? `<button class="btn btn-sm btn-outline" id="trans-clear-btn">Limpar</button>` : ''}
+          </div>
+          <span style="font-size:11.5px;color:var(--text-muted);">Inclui escrita original, transliteração, pronúncia em Voz HD e análise interlinear</span>
+        </div>
+
+        <div class="lex-filter-row" style="margin-top:10px;">
+          ${quickExamples.map((ex, i) => `<button class="chip" data-trans-example="${i}">⚡ ${esc(ex.label)}</button>`).join('')}
+        </div>
+      </div>
+
+      ${res ? `
+        <div class="card trans-result-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <span class="tag tag-gold">${langShortBadge(res.sourceLang)} → ${langShortBadge(res.targetLang)}</span>
+              <span class="tag ${res.isOffline ? 'tag-blue' : 'tag-green'}">${res.isOffline ? 'Base Local Offline' : '✓ Tradução Exegética IA'}</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-xs btn-gold" id="trans-speak-orig-btn">🗣️ Ouvir Pronúncia HD</button>
+              <button class="btn btn-xs btn-primary" id="trans-speak-note-btn">🔊 Ouvir Explicação</button>
+              <button class="btn btn-xs btn-outline" id="trans-copy-btn">📋 Copiar</button>
+            </div>
+          </div>
+
+          <div class="trans-output-hero" dir="${targetDir}">
+            ${esc(res.translatedText)}
+          </div>
+
+          ${res.transliteration ? `
+            <div class="lex-detail-item" style="margin-top:10px;">
+              <strong>🔤 Transliteração Acadêmica:</strong> <em>${esc(res.transliteration)}</em>
+              ${res.phonetic ? `<div style="margin-top:4px;color:var(--text-muted);">🗣️ <strong>Pronúncia guiada:</strong> ${esc(res.phonetic)}</div>` : ''}
+            </div>
+          ` : ''}
+
+          ${res.literalTranslation ? `
+            <div class="lex-detail-item" style="margin-top:8px;">
+              <strong>📖 Tradução Literal / Sentido Direto:</strong> ${esc(res.literalTranslation)}
+            </div>
+          ` : ''}
+
+          ${Array.isArray(res.interlinear) && res.interlinear.length > 0 ? `
+            <div style="margin-top:12px;">
+              <div style="font-size:12.5px;font-weight:800;color:var(--gold);margin-bottom:6px;">🔬 ANÁLISE INTERLINEAR PALAVRA POR PALAVRA</div>
+              <div class="trans-interlinear-wrap">
+                <table class="trans-interlinear-table">
+                  <thead>
+                    <tr>
+                      <th>Original</th>
+                      <th>Transliteração</th>
+                      <th>Strong</th>
+                      <th>Morfologia</th>
+                      <th>Significado</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${res.interlinear.map((w) => `
+                      <tr>
+                        <td class="trans-orig-cell" dir="${(res.targetLang === 'hebraico' || res.targetLang === 'aramaico' || res.sourceLang === 'hebraico' || res.sourceLang === 'aramaico') ? 'rtl' : 'ltr'}">${esc(w.original)}</td>
+                        <td><em>${esc(w.transliteration)}</em></td>
+                        <td><span class="tag tag-gold" style="font-size:10.5px;">${esc(w.strong || '—')}</span></td>
+                        <td style="font-size:12px;color:var(--text-muted);">${esc(w.morphology || '—')}</td>
+                        <td><strong>${esc(w.meaning)}</strong></td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ` : ''}
+
+          ${res.exegeticalNote ? `
+            <div class="lex-detail-item lex-homiletic" style="margin-top:10px;">
+              <strong>🎓 Nota Exegética & Cultural:</strong> ${esc(res.exegeticalNote)}
+            </div>
+          ` : ''}
+
+          ${(res.verses || []).length ? `
+            <div class="tags-row" style="margin-top:10px;">
+              ${res.verses.map((v) => `<span class="tag tag-blue" style="font-size:11px;">📖 ${esc(v)}</span>`).join('')}
+            </div>
+          ` : ''}
+
+          <div class="lex-footer-actions" style="margin-top:12px;">
+            <button class="btn btn-xs btn-purple" id="trans-ask-ai-btn">🧠 Aprofundar no Teólogo IA</button>
+            <button class="btn btn-xs btn-emerald" id="trans-to-sermon-btn">📝 Inserir no Sermão</button>
+            ${targetIsBiblical ? `<button class="btn btn-xs btn-outline" id="trans-swap-with-result">⇄ Traduzir Resultado de Volta</button>` : ''}
+          </div>
+        </div>
+      ` : ''}
+
+      ${history.length > 0 ? `
+        <div class="card" style="margin-top:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+            <strong style="font-size:13.5px;">🕒 Histórico de Traduções Recentes (${history.length})</strong>
+            <button class="btn btn-xs btn-outline" id="trans-clear-hist-btn">Limpar Histórico</button>
+          </div>
+          <div class="trans-history-list">
+            ${history.slice(0, 8).map((h) => `
+              <button class="trans-history-item" data-trans-hist-id="${esc(h.id)}">
+                <div style="font-size:11px;color:var(--gold);font-weight:800;">${langShortBadge(h.sourceLang)} → ${langShortBadge(h.targetLang)}</div>
+                <div style="font-size:13px;font-weight:700;color:var(--text);margin-top:2px;">${esc(h.sourceText.slice(0, 70))}${h.sourceText.length > 70 ? '…' : ''}</div>
+                <div style="font-size:13px;color:var(--primary);margin-top:2px;">${esc(h.translatedText.slice(0, 75))}${h.translatedText.length > 75 ? '…' : ''}</div>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+    `;
+  }
+
+  function bindTranslatorPanel(container, host) {
+    const srcSel = container.querySelector('#trans-src-sel');
+    const dstSel = container.querySelector('#trans-dst-sel');
+    const txtArea = container.querySelector('#trans-input-txt');
+    const swapBtn = container.querySelector('#trans-swap-btn');
+    const runBtn = container.querySelector('#trans-run-btn');
+    const clrBtn = container.querySelector('#trans-clear-btn');
+
+    if (srcSel) srcSel.onchange = () => { studyState.transSourceLang = srcSel.value; };
+    if (dstSel) dstSel.onchange = () => { studyState.transTargetLang = dstSel.value; };
+    if (txtArea) {
+      txtArea.oninput = () => { studyState.transInput = txtArea.value; };
+      txtArea.onkeydown = (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+          e.preventDefault();
+          runBiblicalTranslation(container, host);
+        }
+      };
+    }
+    if (swapBtn) {
+      swapBtn.onclick = () => {
+        const curSrc = studyState.transSourceLang === 'auto' ? 'hebraico' : studyState.transSourceLang;
+        const curDst = studyState.transTargetLang;
+        studyState.transSourceLang = curDst;
+        studyState.transTargetLang = curSrc;
+        renderLexiconView(container, host);
+      };
+    }
+    if (runBtn) runBtn.onclick = () => runBiblicalTranslation(container, host);
+    if (clrBtn) {
+      clrBtn.onclick = () => {
+        studyState.transInput = '';
+        studyState.transResult = null;
+        renderLexiconView(container, host);
+      };
+    }
+
+    const quickExamples = [
+      { src: 'pt', dst: 'hebraico', txt: 'O Senhor é o meu pastor, nada me faltará.' },
+      { src: 'pt', dst: 'grego', txt: 'No princípio era o Verbo, e o Verbo estava com Deus.' },
+      { src: 'pt', dst: 'aramaico', txt: 'Pai querido, seja feita a tua vontade.' },
+      { src: 'hebraico', dst: 'pt', txt: 'בְּרֵאשִׁית בָּרָא אֱלֹהִים אֵת הַשָּׁמַיִם וְאֵת הָאָרֶץ' },
+      { src: 'grego', dst: 'pt', txt: 'Ἐν ἀρχῇ ἦν ὁ λόγος' },
+      { src: 'aramaico', dst: 'pt', txt: 'טַלִיתָא קוּמִי' },
+    ];
+    container.querySelectorAll('[data-trans-example]').forEach((b) => {
+      b.onclick = () => {
+        const ex = quickExamples[Number(b.dataset.transExample)];
+        if (!ex) return;
+        studyState.transSourceLang = ex.src;
+        studyState.transTargetLang = ex.dst;
+        studyState.transInput = ex.txt;
+        runBiblicalTranslation(container, host);
+      };
+    });
+
+    const res = studyState.transResult;
+    if (res) {
+      const speakOrigBtn = container.querySelector('#trans-speak-orig-btn');
+      const speakNoteBtn = container.querySelector('#trans-speak-note-btn');
+      const copyBtn = container.querySelector('#trans-copy-btn');
+      const askAiBtn = container.querySelector('#trans-ask-ai-btn');
+      const toSermonBtn = container.querySelector('#trans-to-sermon-btn');
+      const swapResBtn = container.querySelector('#trans-swap-with-result');
+
+      if (speakOrigBtn) {
+        speakOrigBtn.onclick = () => {
+          const origLang = res.targetLang !== 'pt' ? res.targetLang : res.sourceLang;
+          const spoken = res.targetLang !== 'pt'
+            ? `${res.translatedText} ... ${res.phonetic || res.transliteration}`
+            : `${res.sourceText} ... ${res.phonetic || res.transliteration} ... Tradução: ${res.translatedText}`;
+          host.speakStudyAudio(spoken, {
+            mode: 'original',
+            langLabel: langNameFull(origLang),
+            key: `trans-orig:${res.id}`,
+            title: `Pronúncia • ${(res.transliteration || res.sourceText).slice(0, 32)}`,
+            btnEl: speakOrigBtn,
+          });
+        };
+      }
+      if (speakNoteBtn) {
+        speakNoteBtn.onclick = () => {
+          const script = `Tradução bíblica: ${res.literalTranslation || res.translatedText}. ${res.exegeticalNote || ''}`;
+          host.speakStudyAudio(script, {
+            mode: 'narration',
+            key: `trans-note:${res.id}`,
+            title: `Explicação • ${res.sourceText.slice(0, 32)}`,
+            btnEl: speakNoteBtn,
+          });
+        };
+      }
+      if (copyBtn) {
+        copyBtn.onclick = () => {
+          const txt = `${res.sourceText}\n→ ${res.translatedText}\nTransliteração: ${res.transliteration || '-'}\nPronúncia: ${res.phonetic || '-'}\nLiteral: ${res.literalTranslation || '-'}\nNota Exegética: ${res.exegeticalNote || '-'}`;
+          navigator.clipboard?.writeText(txt);
+          host.showToast('Tradução exegética copiada!', 'success');
+        };
+      }
+      if (askAiBtn) {
+        askAiBtn.onclick = () => {
+          host.openTheologianWithPrompt(
+            `Aprofunde a exegese linguística desta tradução bíblica:\nTexto: "${res.sourceText}"\nTradução (${langNameFull(res.targetLang)}): "${res.translatedText}" (${res.transliteration}).\nExplore a sintaxe, raízes, paralelos bíblicos e aplicação para o púlpito.`
+          );
+        };
+      }
+      if (toSermonBtn) {
+        toSermonBtn.onclick = () => {
+          host.createSermonFromStudy({
+            title: `Estudo Exegético: ${res.sourceText.slice(0, 48)}`,
+            biblicalReference: (res.verses || [])[0] || 'Escrituras Sagradas',
+            introduction: `Original / Tradução (${langNameFull(res.targetLang)}): ${res.translatedText} (${res.transliteration}).`,
+            explanation: `Tradução Literal: ${res.literalTranslation}\n\nNota Exegética: ${res.exegeticalNote}`,
+            application: 'Aplique a precisão das línguas originais para edificar a igreja com fidelidade às Escrituras.',
+          });
+        };
+      }
+      if (swapResBtn) {
+        swapResBtn.onclick = () => {
+          studyState.transSourceLang = res.targetLang;
+          studyState.transTargetLang = 'pt';
+          studyState.transInput = res.translatedText;
+          runBiblicalTranslation(container, host);
+        };
+      }
+    }
+
+    const hist = host.getTranslatorHistory ? host.getTranslatorHistory() : [];
+    container.querySelectorAll('[data-trans-hist-id]').forEach((b) => {
+      b.onclick = () => {
+        const found = hist.find((x) => x.id === b.dataset.transHistId);
+        if (!found) return;
+        studyState.transResult = found;
+        studyState.transInput = found.sourceText;
+        studyState.transSourceLang = found.sourceLang;
+        studyState.transTargetLang = found.targetLang;
+        renderLexiconView(container, host);
+      };
+    });
+    const clrHistBtn = container.querySelector('#trans-clear-hist-btn');
+    if (clrHistBtn) {
+      clrHistBtn.onclick = () => {
+        host.clearTranslatorHistory?.();
+        renderLexiconView(container, host);
+        host.showToast('Histórico de traduções limpo.', 'info');
+      };
+    }
+  }
+
   async function renderLexiconView(container, host) {
     if (!_lexiconBase) {
       container.innerHTML = `<div class="card" style="text-align:center;padding:28px;"><div class="spinner" style="margin:0 auto 10px;"></div><div style="font-size:13.5px;color:var(--text-muted);">Carregando Léxico Bíblico Trilíngue (Hebraico • Aramaico • Grego)...</div></div>`;
@@ -913,15 +1463,18 @@
     const araCount = allEntries.filter((x) => x.language === 'aramaico').length;
     const greCount = allEntries.filter((x) => x.language === 'grego').length;
     const customCount = allEntries.filter((x) => !x.verified).length;
+    const isTranslator = studyState.lexMode === 'translator';
 
     container.innerHTML = `
       <div class="card study-hero-card">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
           <div style="min-width:0;flex:1;">
-            <div class="study-kicker">📜 LINGUÍSTICA BÍBLICA • EXEGESE DOS ORIGINAIS + VOZ HUMANA HD</div>
-            <h2 style="margin:4px 0 4px;font-size:19px;font-weight:900;">Dicionário Bíblico Trilíngue Autodidata</h2>
+            <div class="study-kicker">📜 LINGUÍSTICA BÍBLICA • DICIONÁRIO + TRADUTOR INTERLINEAR + VOZ HUMANA HD</div>
+            <h2 style="margin:4px 0 4px;font-size:19px;font-weight:900;">${isTranslator ? 'Tradutor Bíblico Trilíngue & Interlinear' : 'Dicionário Bíblico Trilíngue Autodidata'}</h2>
             <p style="margin:0;font-size:13px;color:var(--text-muted);line-height:1.45;">
-              Pesquise por <strong>Português, Strong (H/G), Transliteração ou Versículo</strong>. Qualquer termo fora da base offline é expandido via IA e salvo permanentemente na sua nuvem.
+              ${isTranslator
+                ? 'Traduza palavras, frases ou versículos entre <strong>Português, Hebraico Bíblico, Aramaico Bíblico e Grego Koiné</strong> com análise interlinear e pronúncia HD.'
+                : 'Pesquise por <strong>Português, Strong (H/G), Transliteração ou Versículo</strong>. Qualquer termo fora da base offline é expandido via IA e salvo permanentemente na sua nuvem.'}
             </p>
           </div>
           <div class="study-stat-pills">
@@ -931,23 +1484,38 @@
           </div>
         </div>
 
-        <div class="lex-search-row">
-          <input id="lex-search-inp" class="input-field" placeholder="Buscar palavra, Strong (ex: H2617, G4043), chesed, peripateo, abba..." value="${esc(studyState.lexQuery)}">
-          <button class="btn btn-sm btn-purple" id="lex-ai-expand-btn" ${studyState.lexExpanding ? 'disabled' : ''}>
-            ${studyState.lexExpanding ? '⏳ Pesquisando...' : '✨ Expandir com IA'}
+        <!-- Seletor de Modo: Dicionário vs Tradutor -->
+        <div class="lex-mode-switch" role="tablist">
+          <button class="lex-mode-btn ${!isTranslator ? 'active' : ''}" data-lex-mode="dictionary" role="tab">
+            📜 Dicionário Exegético (${allEntries.length})
+          </button>
+          <button class="lex-mode-btn ${isTranslator ? 'active' : ''}" data-lex-mode="translator" role="tab">
+            🌐 Tradutor Bíblico (Heb / Ara / Gre)
           </button>
         </div>
 
-        <div class="lex-filter-row">
-          <button class="chip ${studyState.lexLang === 'all' ? 'active' : ''}" data-lex-lang="all">Todos (${allEntries.length})</button>
-          <button class="chip ${studyState.lexLang === 'hebraico' ? 'active' : ''}" data-lex-lang="hebraico">🇮🇱 Hebraico (${hebCount})</button>
-          <button class="chip ${studyState.lexLang === 'aramaico' ? 'active' : ''}" data-lex-lang="aramaico">🏛️ Aramaico (${araCount})</button>
-          <button class="chip ${studyState.lexLang === 'grego' ? 'active' : ''}" data-lex-lang="grego">🇬🇷 Grego Koiné (${greCount})</button>
-          ${customCount > 0 ? `<button class="chip ${studyState.lexLang === 'custom' ? 'active' : ''}" data-lex-lang="custom">✨ Expandidos IA (${customCount})</button>` : ''}
-        </div>
+        <!-- Barra Integrada de Controle de Voz (Pausar, Parar, Velocidade e Gênero) -->
+        ${renderInlineAudioBarHtml(host)}
+
+        ${!isTranslator ? `
+          <div class="lex-search-row">
+            <input id="lex-search-inp" class="input-field" placeholder="Buscar palavra, Strong (ex: H2617, G4043), chesed, peripateo, abba..." value="${esc(studyState.lexQuery)}">
+            <button class="btn btn-sm btn-purple" id="lex-ai-expand-btn" ${studyState.lexExpanding ? 'disabled' : ''}>
+              ${studyState.lexExpanding ? '⏳ Pesquisando...' : '✨ Expandir com IA'}
+            </button>
+          </div>
+
+          <div class="lex-filter-row">
+            <button class="chip ${studyState.lexLang === 'all' ? 'active' : ''}" data-lex-lang="all">Todos (${allEntries.length})</button>
+            <button class="chip ${studyState.lexLang === 'hebraico' ? 'active' : ''}" data-lex-lang="hebraico">🇮🇱 Hebraico (${hebCount})</button>
+            <button class="chip ${studyState.lexLang === 'aramaico' ? 'active' : ''}" data-lex-lang="aramaico">🏛️ Aramaico (${araCount})</button>
+            <button class="chip ${studyState.lexLang === 'grego' ? 'active' : ''}" data-lex-lang="grego">🇬🇷 Grego Koiné (${greCount})</button>
+            ${customCount > 0 ? `<button class="chip ${studyState.lexLang === 'custom' ? 'active' : ''}" data-lex-lang="custom">✨ Expandidos IA (${customCount})</button>` : ''}
+          </div>
+        ` : ''}
       </div>
 
-      ${filtered.length === 0 ? `
+      ${isTranslator ? renderTranslatorPanelHtml(host) : (filtered.length === 0 ? `
         <div class="card" style="text-align:center;padding:26px 16px;">
           <div style="font-size:28px;margin-bottom:8px;">📜</div>
           <strong style="font-size:15px;">"${esc(q)}" ainda não está na sua base offline.</strong>
@@ -1023,8 +1591,22 @@
             `;
           }).join('')}
         </div>
-      `}
+      `)}
     `;
+
+    // Bind seletor Dicionário vs Tradutor + Barra de Controle de Áudio
+    container.querySelectorAll('[data-lex-mode]').forEach((b) => {
+      b.onclick = () => {
+        studyState.lexMode = b.dataset.lexMode;
+        renderLexiconView(container, host);
+      };
+    });
+    bindInlineAudioBar(container, host);
+
+    if (isTranslator) {
+      bindTranslatorPanel(container, host);
+      return;
+    }
 
     // Bind eventos do Léxico
     const inp = container.querySelector('#lex-search-inp');
@@ -1083,7 +1665,7 @@
         const lm = langMeta(item.language);
         host.speakStudyAudio(
           `${item.original} ... ${item.phonetic || item.transliteration} ... (${item.transliteration}). Significado: ${item.portuguese}.`,
-          { mode: 'original', langLabel: lm.label, key: `pron:${item.id}`, btnEl: b }
+          { mode: 'original', langLabel: lm.label, key: `pron:${item.id}`, title: `Pronúncia • ${item.transliteration}`, btnEl: b }
         );
       };
     });
@@ -1094,7 +1676,7 @@
         if (!item) return;
         const lm = langMeta(item.language);
         const script = `${item.transliteration}, no ${lm.label}, código Strong ${item.strong}, significa ${item.portuguese}. ${item.definition} ${item.morphology || ''} ${item.lxxBridge ? 'Ponte com a Septuaginta: ' + item.lxxBridge : ''} ${item.homileticApplication ? 'Aplicação para o púlpito: ' + item.homileticApplication : ''}`;
-        host.speakStudyAudio(script, { mode: 'narration', key: `nar:${item.id}`, btnEl: b });
+        host.speakStudyAudio(script, { mode: 'narration', key: `nar:${item.id}`, title: `Exegese • ${item.transliteration}`, btnEl: b });
       };
     });
 
@@ -1216,18 +1798,150 @@ Retorne ESTRITAMENTE um JSON válido:
   }
 
   // =========================================================================
-  // RENDERIZAÇÃO: 2. ATLAS BÍBLICO INTERATIVO EM ALTA RESOLUÇÃO (SVG + SATÉLITE)
+  // RENDERIZAÇÃO: 2. ATLAS BÍBLICO INTERATIVO EM ALTA RESOLUÇÃO (SVG + SATÉLITE + PESQUISA LIVRE)
   // =========================================================================
+  function getAllAtlasIndex(host) {
+    const list = [];
+    ATLAS_MAPS.forEach((m) => {
+      (m.pins || []).forEach((p) => {
+        list.push({ type: 'builtin', mapId: m.id, mapTitle: m.title, pin: p });
+      });
+    });
+    const customPlaces = host.getCustomAtlas ? host.getCustomAtlas() : [];
+    customPlaces.forEach((cp) => {
+      list.push({ type: 'custom', mapId: cp.relatedMapId || 'jesus', mapTitle: 'Pesquisa IA / GPS', pin: cp });
+    });
+    return list;
+  }
+
+  async function searchAtlasPlaceWithAi(query, container, host) {
+    const q = String(query || '').trim();
+    if (!q) {
+      host.showToast('Digite um lugar bíblico (ex: Damasco, Tarso, Emaús, Monte Tabor, Laodiceia) para pesquisar.', 'info');
+      return;
+    }
+
+    // 1. Verifica primeiro se já existe correspondência exata ou forte na base offline + salvos
+    const allIdx = getAllAtlasIndex(host);
+    const normQ = host.normalizeForRag(q);
+    const exactMatch = allIdx.find((entry) => {
+      const nName = host.normalizeForRag(entry.pin.name);
+      return nName === normQ || nName.startsWith(normQ + ' ') || nName.includes(normQ);
+    });
+
+    if (exactMatch) {
+      if (exactMatch.type === 'custom') {
+        studyState.atlasCustomPlaceId = exactMatch.pin.id;
+        studyState.atlasViewMode = 'satellite';
+      } else {
+        studyState.atlasCustomPlaceId = null;
+        studyState.atlasMapId = exactMatch.mapId;
+        studyState.atlasPinId = exactMatch.pin.id;
+      }
+      studyState.atlasQuery = '';
+      host.showToast(`📍 Local encontrado no Atlas: ${exactMatch.pin.name}`, 'success');
+      renderAtlasView(container, host);
+      return;
+    }
+
+    // 2. Pesquisa geográfica global via Gemini Pro + GPS real
+    const apiKey = host.getGeminiKey();
+    if (!apiKey || !navigator.onLine) {
+      host.showToast(`"${q}" não está nos pinos offline. Conecte sua chave Gemini Pro online para localizar qualquer lugar bíblico no GPS.`, 'warning');
+      return;
+    }
+
+    studyState.atlasSearching = true;
+    renderAtlasView(container, host);
+
+    const prompt = `Você é um Doutor em Geografia Bíblica, Cartografia Histórica e Arqueologia do Antigo Oriente Próximo e Mediterrâneo.
+O usuário pesquisou no Atlas Bíblico o local ou tema geográfico: "${q}".
+Forneça um dossiê geográfico-arqueológico rigoroso e as coordenadas GPS reais (latitude e longitude decimais precisas no globo) desse local bíblico.
+Retorne ESTRITAMENTE um JSON válido:
+{
+  "name": "Nome oficial bíblico em português",
+  "original": "Nome original em Hebraico/Aramaico/Grego com transliteração",
+  "etymology": "Etimologia ou significado do nome",
+  "lat": 33.5138,
+  "lng": 36.2765,
+  "altitude": "Altitude aproximada e relevo (ex: +680 m • Oásis no sopé do Antilíbano)",
+  "region": "Região bíblica e país atual",
+  "period": "Período bíblico principal (AT / NT)",
+  "summary": "Importância bíblica e principais acontecimentos neste local (2 a 3 frases)",
+  "geography": "Geografia, clima, rotas antigas e topografia real que iluminam o texto bíblico",
+  "archaeology": "Evidências arqueológicas confirmadas e sítios preservados",
+  "verses": ["Ref 1", "Ref 2", "Ref 3", "Ref 4"],
+  "relatedMapId": "jesus | jerusalem | paulo | crescente | exodo | reinos"
+}`;
+
+    try {
+      const res = await host.callGeminiJson(prompt);
+      if (res && res.success && res.data && res.data.name) {
+        const d = res.data;
+        const latNum = Number(d.lat);
+        const lngNum = Number(d.lng);
+        const validLat = Number.isFinite(latNum) && Math.abs(latNum) <= 90 ? latNum : 31.7767;
+        const validLng = Number.isFinite(lngNum) && Math.abs(lngNum) <= 180 ? lngNum : 35.2345;
+        const place = {
+          id: `custom-place-${Date.now()}`,
+          name: String(d.name),
+          original: String(d.original || d.name),
+          etymology: String(d.etymology || 'Localidade Bíblica'),
+          lat: validLat,
+          lng: validLng,
+          altitude: String(d.altitude || 'Região Bíblica'),
+          region: String(d.region || 'Terras Bíblicas'),
+          period: String(d.period || 'Período Bíblico'),
+          summary: String(d.summary || ''),
+          geography: String(d.geography || ''),
+          archaeology: String(d.archaeology || ''),
+          verses: Array.isArray(d.verses) ? d.verses.slice(0, 6) : [],
+          relatedMapId: ['jesus', 'jerusalem', 'paulo', 'crescente', 'exodo', 'reinos'].includes(d.relatedMapId) ? d.relatedMapId : 'jesus',
+          isCustom: true,
+          createdAt: new Date().toISOString(),
+        };
+        host.addCustomAtlasPlace?.(place);
+        studyState.atlasCustomPlaceId = place.id;
+        studyState.atlasViewMode = 'satellite';
+        studyState.atlasQuery = '';
+        host.showToast(`🗺️ "${place.name}" localizado no GPS real e salvo no seu Atlas (+10 XP)!`, 'success');
+      } else {
+        host.showToast(`Não foi possível localizar "${q}": ${res?.error || 'tente outro termo bíblico'}`, 'warning');
+      }
+    } catch (e) {
+      host.showToast(`Erro ao pesquisar no Atlas: ${e.message}`, 'error');
+    } finally {
+      studyState.atlasSearching = false;
+      renderAtlasView(container, host);
+    }
+  }
+
   function renderAtlasView(container, host) {
     const esc = host.esc;
-    const map = ATLAS_MAPS.find((m) => m.id === studyState.atlasMapId) || ATLAS_MAPS[0];
-    let pin = map.pins.find((p) => p.id === studyState.atlasPinId) || map.pins.find((p) => p.id === map.defaultPin) || map.pins[0];
-    studyState.atlasPinId = pin.id;
+    const customPlaces = host.getCustomAtlas ? host.getCustomAtlas() : [];
+    const customPlace = studyState.atlasCustomPlaceId
+      ? customPlaces.find((p) => p.id === studyState.atlasCustomPlaceId)
+      : null;
+
+    const map = ATLAS_MAPS.find((m) => m.id === (customPlace?.relatedMapId || studyState.atlasMapId)) || ATLAS_MAPS[0];
+    let pin = customPlace || map.pins.find((p) => p.id === studyState.atlasPinId) || map.pins.find((p) => p.id === map.defaultPin) || map.pins[0];
+    if (!customPlace) studyState.atlasPinId = pin.id;
+
+    // Resultados instantâneos conforme usuário digita
+    const q = (studyState.atlasQuery || '').trim();
+    const normQ = host.normalizeForRag(q);
+    const searchMatches = normQ
+      ? getAllAtlasIndex(host).filter((entry) => {
+          const p = entry.pin;
+          const hay = host.normalizeForRag(`${p.name} ${p.original} ${p.region} ${p.summary} ${p.etymology} ${(p.verses || []).join(' ')}`);
+          return hay.includes(normQ);
+        }).slice(0, 8)
+      : [];
 
     const zoomPct = Math.round(studyState.atlasZoom * 100);
-    const satLat = pin.lat || map.centerLat;
-    const satLng = pin.lng || map.centerLng;
-    const delta = studyState.atlasMapId === 'jerusalem' ? 0.025 : studyState.atlasMapId === 'paulo' ? 4.5 : 0.65;
+    const satLat = Number(pin.lat) || map.centerLat;
+    const satLng = Number(pin.lng) || map.centerLng;
+    const delta = customPlace ? 0.35 : studyState.atlasMapId === 'jerusalem' ? 0.025 : studyState.atlasMapId === 'paulo' ? 4.5 : 0.65;
     const osmUrl = `https://www.openstreetmap.org/export/embed.html?bbox=${(satLng - delta).toFixed(4)}%2C${(satLat - delta * 0.65).toFixed(4)}%2C${(satLng + delta).toFixed(4)}%2C${(satLat + delta * 0.65).toFixed(4)}&layer=cyclemap&marker=${satLat.toFixed(4)}%2C${satLng.toFixed(4)}`;
 
     container.innerHTML = `
@@ -1235,8 +1949,10 @@ Retorne ESTRITAMENTE um JSON válido:
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
           <div style="min-width:0;flex:1;">
             <div class="study-kicker">🗺️ GEOGRAFIA BÍBLICA & ARQUEOLOGIA • ALTA RESOLUÇÃO VETORIAL + GPS REAL</div>
-            <h2 style="margin:4px 0 4px;font-size:19px;font-weight:900;">${esc(map.title)}</h2>
-            <p style="margin:0;font-size:13px;color:var(--text-muted);">${esc(map.subtitle)} • <strong>${esc(map.period)}</strong></p>
+            <h2 style="margin:4px 0 4px;font-size:19px;font-weight:900;">${customPlace ? `📍 ${esc(customPlace.name)} (Pesquisa GPS)` : esc(map.title)}</h2>
+            <p style="margin:0;font-size:13px;color:var(--text-muted);">
+              ${customPlace ? `${esc(customPlace.region)} • <strong>${esc(customPlace.period || 'Período Bíblico')}</strong>` : `${esc(map.subtitle)} • <strong>${esc(map.period)}</strong>`}
+            </p>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button class="btn btn-xs ${studyState.atlasViewMode === 'vector' ? 'btn-gold' : 'btn-outline'}" id="atlas-mode-vec">🗺️ Mapa Bíblico HD</button>
@@ -1244,11 +1960,55 @@ Retorne ESTRITAMENTE um JSON válido:
           </div>
         </div>
 
+        <!-- Barra de Pesquisa Geográfica Livre no Atlas HD -->
+        <div class="lex-search-row" style="margin-top:12px;">
+          <input id="atlas-search-inp" class="input-field" placeholder="Pesquisar qualquer cidade, monte, rio ou local bíblico (ex: Damasco, Jericó, Tarso, Monte Tabor, Laodiceia)..." value="${esc(studyState.atlasQuery)}">
+          <button class="btn btn-sm btn-purple" id="atlas-search-go-btn" ${studyState.atlasSearching ? 'disabled' : ''}>
+            ${studyState.atlasSearching ? '⏳ Localizando no GPS...' : '🔍 Pesquisar Local'}
+          </button>
+        </div>
+
+        ${q ? `
+          <div class="atlas-search-results">
+            ${searchMatches.length > 0 ? `
+              <div style="font-size:11.5px;font-weight:800;color:var(--text-muted);margin-bottom:6px;">
+                Locais encontrados na sua base (${searchMatches.length}):
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+                ${searchMatches.map((m) => `
+                  <button class="chip active" data-atlas-pick-match="${esc(m.type)}|${esc(m.mapId)}|${esc(m.pin.id)}">
+                    📍 ${esc(m.pin.name)} <span style="opacity:0.75;font-weight:500;">(${esc(m.mapTitle.split(' ')[0])})</span>
+                  </button>
+                `).join('')}
+              </div>
+            ` : ''}
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <span style="font-size:12px;color:var(--text-muted);">
+                ${searchMatches.length === 0 ? `"${esc(q)}" ainda não está nos pinos offline.` : `Quer coordenadas GPS e dossiê exclusivo para "${esc(q)}"?`}
+              </span>
+              <button class="btn btn-xs btn-gold" id="atlas-search-ai-force" ${studyState.atlasSearching ? 'disabled' : ''}>
+                ✨ Localizar "${esc(q)}" no GPS + Dossiê IA
+              </button>
+            </div>
+          </div>
+        ` : ''}
+
         <div class="atlas-map-tabs">
           ${ATLAS_MAPS.map((m) => `
-            <button class="chip ${m.id === map.id ? 'active' : ''}" data-atlas-map="${esc(m.id)}">${esc(m.title)}</button>
+            <button class="chip ${(!customPlace && m.id === map.id) ? 'active' : ''}" data-atlas-map="${esc(m.id)}">${esc(m.title)}</button>
           `).join('')}
         </div>
+
+        ${customPlaces.length > 0 ? `
+          <div class="atlas-pin-chips" style="margin-top:8px;">
+            <span style="font-size:11.5px;font-weight:800;color:var(--gold);align-self:center;white-space:nowrap;">✨ Pesquisados (${customPlaces.length}):</span>
+            ${customPlaces.slice(0, 12).map((cp) => `
+              <button class="chip ${customPlace && customPlace.id === cp.id ? 'active' : ''}" data-atlas-custom-id="${esc(cp.id)}">
+                🛰️ ${esc(cp.name)}
+              </button>
+            `).join('')}
+          </div>
+        ` : ''}
       </div>
 
       <div class="atlas-split">
@@ -1295,7 +2055,7 @@ Retorne ESTRITAMENTE um JSON válido:
                   </g>
                   <!-- Pins Interativos das Localidades Bíblicas -->
                   ${map.pins.map((p) => {
-                    const active = p.id === pin.id;
+                    const active = !customPlace && p.id === pin.id;
                     return `
                       <g class="atlas-pin ${active ? 'active' : ''}" data-atlas-pin="${esc(p.id)}" style="cursor:pointer;">
                         ${active ? `<circle cx="${p.x}" cy="${p.y}" r="18" fill="rgba(245,158,11,0.32)" stroke="#fbbf24" stroke-width="1.5"/>` : ''}
@@ -1323,14 +2083,17 @@ Retorne ESTRITAMENTE um JSON válido:
           <!-- Chips rápidos de localidades do mapa -->
           <div class="atlas-pin-chips">
             ${map.pins.map((p) => `
-              <button class="chip ${p.id === pin.id ? 'active' : ''}" data-atlas-pin="${esc(p.id)}">📍 ${esc(p.name)}</button>
+              <button class="chip ${(!customPlace && p.id === pin.id) ? 'active' : ''}" data-atlas-pin="${esc(p.id)}">📍 ${esc(p.name)}</button>
             `).join('')}
           </div>
         </div>
 
         <!-- Dossiê Geográfico-Arqueológico do Local Selecionado -->
         <aside class="card atlas-dossier-card">
-          <div class="study-kicker">📍 DOSSIÊ GEOGRÁFICO & ARQUEOLÓGICO</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <div class="study-kicker">📍 DOSSIÊ GEOGRÁFICO & ARQUEOLÓGICO</div>
+            ${customPlace ? `<button class="btn btn-xs btn-outline" id="atlas-del-custom-btn" style="color:var(--danger);" title="Remover local salvo">🗑️</button>` : ''}
+          </div>
           <h3 style="margin:4px 0 4px;font-size:20px;font-weight:900;color:var(--gold);">${esc(pin.name)}</h3>
           <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:4px;">${esc(pin.original)}</div>
           <div style="font-size:12px;color:var(--text-muted);margin-bottom:12px;">
@@ -1384,9 +2147,141 @@ Retorne ESTRITAMENTE um JSON válido:
       });
     }
 
+    // Bind barra de pesquisa do Atlas HD
+    const atlasInp = container.querySelector('#atlas-search-inp');
+    if (atlasInp) {
+      atlasInp.oninput = () => {
+        studyState.atlasQuery = atlasInp.value;
+        renderAtlasView(container, host);
+        const re = container.querySelector('#atlas-search-inp');
+        if (re) {
+          re.focus();
+          re.setSelectionRange(re.value.length, re.value.length);
+        }
+      };
+      atlasInp.onkeydown = (e) => {
+        if (e.key === 'Enter' && atlasInp.value.trim()) {
+          e.preventDefault();
+          searchAtlasPlaceWithAi(atlasInp.value.trim(), container, host);
+        }
+      };
+    }
+
+    const atlasGoBtn = container.querySelector('#atlas-search-go-btn');
+    if (atlasGoBtn) atlasGoBtn.onclick = () => searchAtlasPlaceWithAi(studyState.atlasQuery, container, host);
+
+    const atlasForceAiBtn = container.querySelector('#atlas-search-ai-force');
+    if (atlasForceAiBtn) {
+      atlasForceAiBtn.onclick = async () => {
+        // Força busca IA direta mesmo se houver match parcial
+        const qVal = (studyState.atlasQuery || '').trim();
+        if (!qVal) return;
+        const apiKey = host.getGeminiKey();
+        if (!apiKey || !navigator.onLine) {
+          host.showToast('Configure sua chave Gemini Pro online para localizar novos locais no GPS.', 'warning');
+          return;
+        }
+        // Usa sufixo temporário para forçar busca IA caso haja match parcial
+        const prevQ = studyState.atlasQuery;
+        studyState.atlasSearching = true;
+        renderAtlasView(container, host);
+        const prompt = `Você é um Doutor em Geografia Bíblica, Cartografia Histórica e Arqueologia.
+Localize geograficamente o local bíblico exato: "${qVal}".
+Retorne ESTRITAMENTE um JSON válido com coordenadas GPS reais (lat, lng):
+{
+  "name": "Nome oficial bíblico em português",
+  "original": "Nome original em Hebraico/Aramaico/Grego com transliteração",
+  "etymology": "Etimologia ou significado do nome",
+  "lat": 31.7767,
+  "lng": 35.2345,
+  "altitude": "Altitude aproximada e relevo",
+  "region": "Região bíblica e país atual",
+  "period": "Período bíblico principal",
+  "summary": "Importância bíblica e principais acontecimentos neste local",
+  "geography": "Geografia, clima, rotas antigas e topografia real",
+  "archaeology": "Evidências arqueológicas confirmadas",
+  "verses": ["Ref 1", "Ref 2", "Ref 3"],
+  "relatedMapId": "jesus | jerusalem | paulo | crescente | exodo | reinos"
+}`;
+        try {
+          const res = await host.callGeminiJson(prompt);
+          if (res?.success && res?.data?.name) {
+            const d = res.data;
+            const place = {
+              id: `custom-place-${Date.now()}`,
+              name: String(d.name),
+              original: String(d.original || d.name),
+              etymology: String(d.etymology || 'Localidade Bíblica'),
+              lat: Number.isFinite(Number(d.lat)) ? Number(d.lat) : 31.7767,
+              lng: Number.isFinite(Number(d.lng)) ? Number(d.lng) : 35.2345,
+              altitude: String(d.altitude || 'Região Bíblica'),
+              region: String(d.region || 'Terras Bíblicas'),
+              period: String(d.period || 'Período Bíblico'),
+              summary: String(d.summary || ''),
+              geography: String(d.geography || ''),
+              archaeology: String(d.archaeology || ''),
+              verses: Array.isArray(d.verses) ? d.verses.slice(0, 6) : [],
+              relatedMapId: ['jesus', 'jerusalem', 'paulo', 'crescente', 'exodo', 'reinos'].includes(d.relatedMapId) ? d.relatedMapId : 'jesus',
+              isCustom: true,
+              createdAt: new Date().toISOString(),
+            };
+            host.addCustomAtlasPlace?.(place);
+            studyState.atlasCustomPlaceId = place.id;
+            studyState.atlasViewMode = 'satellite';
+            studyState.atlasQuery = '';
+            host.showToast(`🗺️ "${place.name}" localizado no GPS real e salvo (+10 XP)!`, 'success');
+          } else {
+            studyState.atlasQuery = prevQ;
+            host.showToast(`Não foi possível localizar "${qVal}".`, 'warning');
+          }
+        } catch (e) {
+          studyState.atlasQuery = prevQ;
+          host.showToast(`Erro na busca geográfica: ${e.message}`, 'error');
+        } finally {
+          studyState.atlasSearching = false;
+          renderAtlasView(container, host);
+        }
+      };
+    }
+
+    container.querySelectorAll('[data-atlas-pick-match]').forEach((b) => {
+      b.onclick = () => {
+        const [type, mId, pId] = b.dataset.atlasPickMatch.split('|');
+        if (type === 'custom') {
+          studyState.atlasCustomPlaceId = pId;
+          studyState.atlasViewMode = 'satellite';
+        } else {
+          studyState.atlasCustomPlaceId = null;
+          studyState.atlasMapId = mId;
+          studyState.atlasPinId = pId;
+        }
+        studyState.atlasQuery = '';
+        renderAtlasView(container, host);
+      };
+    });
+
+    container.querySelectorAll('[data-atlas-custom-id]').forEach((b) => {
+      b.onclick = () => {
+        studyState.atlasCustomPlaceId = b.dataset.atlasCustomId;
+        studyState.atlasViewMode = 'satellite';
+        renderAtlasView(container, host);
+      };
+    });
+
+    const delCustomBtn = container.querySelector('#atlas-del-custom-btn');
+    if (delCustomBtn && customPlace) {
+      delCustomBtn.onclick = () => {
+        host.deleteCustomAtlasPlace?.(customPlace.id);
+        studyState.atlasCustomPlaceId = null;
+        renderAtlasView(container, host);
+        host.showToast('Local removido do seu Atlas pessoal.', 'info');
+      };
+    }
+
     // Bind eventos do Atlas
     container.querySelectorAll('[data-atlas-map]').forEach((b) => {
       b.onclick = () => {
+        studyState.atlasCustomPlaceId = null;
         studyState.atlasMapId = b.dataset.atlasMap;
         studyState.atlasZoom = 1;
         const nextMap = ATLAS_MAPS.find((x) => x.id === studyState.atlasMapId);
@@ -1397,6 +2292,7 @@ Retorne ESTRITAMENTE um JSON válido:
 
     container.querySelectorAll('[data-atlas-pin]').forEach((el) => {
       el.onclick = () => {
+        studyState.atlasCustomPlaceId = null;
         studyState.atlasPinId = el.dataset.atlasPin;
         renderAtlasView(container, host);
       };
@@ -1426,7 +2322,7 @@ Retorne ESTRITAMENTE um JSON válido:
     if (audioBtn) {
       audioBtn.onclick = () => {
         const script = `Audioguia bíblico de ${pin.name}, ${pin.etymology}. Localizada em ${pin.region}, com altitude de ${pin.altitude}. ${pin.summary} Geografia: ${pin.geography} Arqueologia confirmada: ${pin.archaeology}`;
-        host.speakStudyAudio(script, { mode: 'narration', key: `atlas:${pin.id}`, btnEl: audioBtn });
+        host.speakStudyAudio(script, { mode: 'narration', key: `atlas:${pin.id}`, title: `Audioguia • ${pin.name}`, btnEl: audioBtn });
       };
     }
 
@@ -1659,3 +2555,4 @@ Retorne ESTRITAMENTE um JSON válido:
     },
   };
 })();
+
