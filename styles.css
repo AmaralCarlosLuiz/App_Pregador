@@ -3918,6 +3918,41 @@ html[data-short-viewport="true"] .bottom-nav-btn {
   margin-bottom: 14px;
 }
 
+.study-hero-header {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.study-hero-text {
+  width: 100%;
+  min-width: 0;
+}
+
+.study-hero-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+@container main (min-width: 680px) {
+  .study-hero-header {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 14px;
+  }
+  .study-hero-text {
+    flex: 1 1 320px;
+  }
+  .study-hero-actions,
+  .study-stat-pills {
+    flex-shrink: 0;
+  }
+}
+
 .study-kicker {
   font-size: 11px;
   font-weight: 800;
@@ -4165,7 +4200,7 @@ html[data-short-viewport="true"] .bottom-nav-btn {
   overflow: auto;
   border-radius: 14px;
   border: 1.5px solid var(--border-strong);
-  background: #0c4a6e;
+  background: #95cde8;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -4533,6 +4568,57 @@ html[data-effective-mode="projector"] .atlas-dossier-card {
   border-radius: 12px;
   background: var(--surface-2);
   border: 1px dashed var(--border-strong);
+}
+
+/* Seletor de Camadas estilo Google Maps (Satélite, Híbrido, Relevo, Padrão, Trânsito, Transporte) */
+.atlas-layers-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 6px;
+  margin-bottom: 10px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.atlas-layers-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.atlas-layer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  padding: 7px 11px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+  transition: transform 0.12s ease, border-color 0.15s, background 0.15s, color 0.15s;
+}
+
+.atlas-layer-pill:hover {
+  border-color: var(--primary);
+  transform: translateY(-1px);
+}
+
+.atlas-layer-pill.active {
+  background: linear-gradient(135deg, var(--primary), #4f46e5);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+}
+
+.atlas-layer-ico {
+  font-size: 14px;
+  line-height: 1;
 }
 
 
